@@ -71,3 +71,10 @@ func TestDataDirFor_LinuxIgnoresLocalAppData(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, filepath.Join("/home/ana", ".local", "share", "postacontrol"), dir)
 }
+
+func TestWebviewDataDir(t *testing.T) {
+	skipOnWindows(t)
+	tmp := t.TempDir()
+	t.Setenv("XDG_DATA_HOME", tmp)
+	assert.Equal(t, filepath.Join(tmp, "postacontrol", "webview"), WebviewDataDir())
+}

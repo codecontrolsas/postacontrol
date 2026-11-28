@@ -57,6 +57,10 @@ func main() {
 			ApplicationID: "ar.com.codecontrol.postacontrol",
 			ProgramName:   "postacontrol",
 		},
+		// La caché de WebView2 va junto a los datos, en %LOCALAPPDATA%.
+		Windows: application.WindowsOptions{
+			WebviewUserDataPath: app.WebviewDataDir(),
+		},
 		Mac: application.MacOptions{
 			// Cerrar la ventana solo la esconde: la app vive en la bandeja.
 			ApplicationShouldTerminateAfterLastWindowClosed: false,
