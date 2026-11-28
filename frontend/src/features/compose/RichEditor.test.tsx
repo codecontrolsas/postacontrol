@@ -408,3 +408,14 @@ describe("RichEditor: al desmontar", () => {
     expect(errors).toEqual([]);
   });
 });
+
+describe("RichEditor: corrector", () => {
+  // WebView2 (Windows) solo corrige según el atributo; en Linux lo maneja además WebKit.
+  it("marca el cuerpo con spellcheck según la prop y la sigue al cambiar", async () => {
+    const { rerender } = render(<RichEditor content="" onChange={() => {}} />);
+    const body = await screen.findByLabelText("Cuerpo del mensaje");
+    expect(body.getAttribute("spellcheck")).toBe("true");
+    rerender(<RichEditor content="" onChange={() => {}} spellcheck={false} />);
+    await waitFor(() => expect(screen.getByLabelText("Cuerpo del mensaje").getAttribute("spellcheck")).toBe("false"));
+  });
+});

@@ -30,6 +30,8 @@ vi.mock("../../../bindings/postacontrol/app/mailservice", () => ({
   ComposeNotice: vi.fn(),
   SetComposeKey: vi.fn(),
   ListTemplates: vi.fn(() => Promise.resolve([])),
+  // Sin deshacer envío: los tests de la cola esperan el aviso sin acción.
+  GetSettings: vi.fn(() => Promise.resolve({ disableSpellcheck: false, disableUndoSend: true })),
 }));
 vi.mock("sonner", () => ({
   toast: { loading: vi.fn(), success: vi.fn(), error: vi.fn(), warning: vi.fn() },
@@ -854,6 +856,13 @@ describe("Composer: en su ventana", () => {
     await waitFor(() => expect(wails.setTitle).toHaveBeenLastCalledWith("Nuevo correo"));
     await user.type(screen.getByLabelText("Asunto"), "Hola");
     await waitFor(() => expect(wails.setTitle).toHaveBeenLastCalledWith("Hola"));
+  });
+
+  it("el cuerpo sigue la opción del corrector", async () => {
+    vi.mocked(svc.GetSettings).mockResolvedValue({ disableSpellcheck: true, disableUndoSend: true } as never);
+    mount(base);
+    const body = await screen.findByLabelText("Cuerpo del mensaje");
+    await waitFor(() => expect(body.getAttribute("spellcheck")).toBe("false"));
   });
 
   describe("compose:close-request hace lo mismo que Esc", () => {

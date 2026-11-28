@@ -25,7 +25,7 @@ import {
 import { errorMessage, isNotFoundError } from "@/lib/errors";
 import { onFilesStaged, type FilesStaged } from "@/lib/events";
 import { formatSize } from "@/lib/format";
-import { useAccounts, useSignatures, useTemplates } from "@/lib/queries";
+import { useAccounts, useSettings, useSignatures, useTemplates } from "@/lib/queries";
 import { formatRecipients, moveRecipient, parseRecipients } from "@/lib/recipients";
 import { formatWhen } from "@/lib/when";
 import { WhenMenu } from "../when/WhenMenu";
@@ -86,6 +86,7 @@ const FIELD_LABEL: Record<RecipientField, string> = { to: "Para", cc: "CC", bcc:
 
 export function Composer({ init, onClose, windowId }: Props) {
   const accounts = useAccounts();
+  const settings = useSettings();
   const [accountId, setAccountId] = useState(init.accountId);
   const [to, setTo] = useState(formatRecipients(init.to));
   const [cc, setCc] = useState(formatRecipients(init.cc));
@@ -537,6 +538,7 @@ export function Composer({ init, onClose, windowId }: Props) {
           <RichEditor
             content={init.bodyHtml}
             autoFocus={focusBody}
+            spellcheck={!(settings.data?.disableSpellcheck ?? false)}
             templates={templates.data}
             onApplyTemplate={(t) => {
               // El asunto de la plantilla, solo si todavía no hay uno.

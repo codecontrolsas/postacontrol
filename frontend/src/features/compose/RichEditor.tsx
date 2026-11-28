@@ -173,7 +173,17 @@ type Props = {
   // (para completar el asunto).
   templates?: Template[];
   onApplyTemplate?: (t: Template) => void;
+  // Corrector ortográfico del cuerpo (Configuración → Redacción). WebView2
+  // (Windows) solo mira este atributo; en Linux, además, lo prende WebKit.
+  spellcheck?: boolean;
 };
+
+// Atributos del cuerpo editable.
+const editorAttributes = (spellcheck: boolean) => ({
+  "aria-label": "Cuerpo del mensaje",
+  class: EDITOR_CLASS,
+  spellcheck: String(spellcheck),
+});
 
 // La barra de formato sale con texto seleccionado, no con una imagen ni con celdas de tabla.
 const showBubble = ({ state }: { state: Editor["state"] }) => {
@@ -196,6 +206,7 @@ export function RichEditor({
   autoFocus = false,
   templates,
   onApplyTemplate,
+  spellcheck = true,
 }: Props) {
   const [linkOpen, setLinkOpen] = useState(false);
   // El menú "/" se arma una sola vez: lee lo último de `latest`.
@@ -264,13 +275,12 @@ export function RichEditor({
     content,
     autofocus: autoFocus ? "start" : false,
     onUpdate: ({ editor }) => onChange(() => editor.getHTML()),
-    editorProps: {
-      attributes: {
-        "aria-label": "Cuerpo del mensaje",
-        class: EDITOR_CLASS,
-      },
-    },
+    editorProps: { attributes: editorAttributes(spellcheck) },
   });
+  // Cambiar la opción con el redactor abierto no rehace el editor.
+  useEffect(() => {
+    if (editor && !editor.isDestroyed) editor.setOptions({ editorProps: { attributes: editorAttributes(spellcheck) } });
+  }, [editor, spellcheck]);
 
   const inTable = useEditorState({ editor, selector: (ctx) => ctx.editor?.isActive("table") ?? false });
   const fontSize = useEditorState({
