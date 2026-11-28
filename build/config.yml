@@ -1,17 +1,20 @@
-# This file contains the configuration for this project.
-# When you update `info` or `fileAssociations`, run `wails3 task common:update:build-assets` to update the assets.
-# Note that this will overwrite any changes you have made to the assets.
+# Configuración del proyecto para wails3.
+#
+# NO correr `wails3 task common:update:build-assets`: regenera build/ a partir
+# de este archivo y pisa lo armado a mano (el .desktop y el nfpm.yaml de Linux,
+# project.nsi e info.json de Windows). Si cambia `info`, actualizar esos
+# archivos a mano. La versión no sale de acá: la pone el último tag de git.
 version: '3'
 
 # This information is used to generate the build assets.
 info:
-  companyName: "My Company" # The name of the company
-  productName: "My Product" # The name of the application
-  productIdentifier: "com.mycompany.myproduct" # The unique product identifier
-  description: "A program that does X" # The application description
-  copyright: "(c) 2025, My Company" # Copyright text
-  comments: "Some Product Comments" # Comments
-  version: "0.0.1" # The application version
+  companyName: "CodeControl"
+  productName: "PostaControl"
+  productIdentifier: "ar.com.codecontrol.postacontrol"
+  description: "Cliente de correo de escritorio"
+  copyright: "© 2026 CodeControl"
+  comments: "Cliente de correo de escritorio"
+  version: "0.0.0" # No se usa: la versión sale del último tag de git.
   # cfBundleIconName: "appicon" # The macOS icon name in Assets.car icon bundles (optional)
   #                               # Should match the name of your .icon file without the extension
   #                               # If not set and Assets.car exists, defaults to "appicon"

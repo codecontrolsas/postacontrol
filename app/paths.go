@@ -33,3 +33,14 @@ func dataDirFor(goos string, getenv func(string) string, home func() (string, er
 	}
 	return filepath.Join(h, ".local", "share", "postacontrol"), nil
 }
+
+// WebviewDataDir es la carpeta de datos de WebView2 (Windows): dentro de la
+// de la app y no en %APPDATA%\postacontrol.exe, que viaja con el perfil. ""
+// si no se puede ubicar (WebView2 usa entonces la suya). En Linux no se usa.
+func WebviewDataDir() string {
+	dir, err := DataDir()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(dir, "webview")
+}
