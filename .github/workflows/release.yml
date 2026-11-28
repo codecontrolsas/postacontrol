@@ -1,6 +1,7 @@
-# Al subir un tag vX.Y.Z: verifica, arma el .deb y el .rpm y los publica como
-# release de GitHub, con SHA256SUMS. Las notas salen de docs/releases/vX.Y.Z.md
-# si existe; si no, GitHub las genera con los PRs desde el release anterior.
+# Al subir un tag vX.Y.Z: verifica, arma el .deb, el .rpm y el instalador de
+# Windows y los publica como release de GitHub, con SHA256SUMS. Las notas
+# salen de docs/releases/vX.Y.Z.md si existe; si no, GitHub las genera con los
+# PRs desde el release anterior.
 # Si el release ya existe (por ejemplo, un borrador con las notas escritas a
 # mano), le sube los paquetes, conserva sus notas y lo publica.
 #
@@ -54,7 +55,23 @@ jobs:
       - name: Paquetes
         run: task package
 
+      # Se compila acá mismo: sin CGO, Go arma el .exe de Windows desde Linux.
+      - name: Instalador de Windows
+        id: windows
+        run: |
+          # Los tags anteriores al instalador traen la plantilla de Wails
+          # ("My Product"): esos releases salen sin .exe.
+          if ! grep -q 'INFO_PRODUCTNAME "PostaControl"' build/windows/nsis/project.nsi; then
+            echo "El tag $TAG no trae el instalador de Windows: se publica sin .exe." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          sudo apt-get install -y --no-install-recommends nsis
+          task windows:package GOOS=windows
+          echo "built=true" >> "$GITHUB_OUTPUT"
+
       - name: Nombres con versión y SHA256SUMS
+        env:
+          WINDOWS_BUILT: ${{ steps.windows.outputs.built }}
         run: |
           VERSION="${TAG#v}"
           got=$(dpkg-deb -f bin/postacontrol.deb Version)
@@ -65,7 +82,15 @@ jobs:
           mkdir dist
           cp bin/postacontrol.deb "dist/postacontrol_${VERSION}_amd64.deb"
           cp bin/postacontrol.rpm "dist/postacontrol-${VERSION}-1.x86_64.rpm"
-          (cd dist && sha256sum ./*.deb ./*.rpm | sed 's#  \./#  #' > SHA256SUMS && cat SHA256SUMS)
+          if [ "$WINDOWS_BUILT" = "true" ]; then
+            # La versión del instalador (VIAddVersionKey) va en UTF-16.
+            if ! strings -el bin/postacontrol-amd64-installer.exe | grep -qx "$VERSION"; then
+              echo "El instalador de Windows no lleva la versión $VERSION" >&2
+              exit 1
+            fi
+            cp bin/postacontrol-amd64-installer.exe "dist/postacontrol-${VERSION}-amd64-setup.exe"
+          fi
+          (cd dist && sha256sum ./* | sed 's#  \./#  #' > SHA256SUMS && cat SHA256SUMS)
 
       - name: Publicar
         run: |

@@ -140,8 +140,9 @@ en el servidor si no se lo pedís.
 
 ## Instalación
 
-PostaControl se distribuye para **Linux (x86_64)**. Los paquetes de cada
-versión están en [Releases](https://github.com/fspiritosi/postacontrol/releases/latest).
+PostaControl se distribuye para **Linux (x86_64)** y, en prueba, para
+**Windows 10 y 11 (64 bits)**. Los paquetes de cada versión están en
+[Releases](https://github.com/fspiritosi/postacontrol/releases/latest).
 
 | Sistema | Paquete | Estado |
 |---|---|---|
@@ -149,7 +150,8 @@ versión están en [Releases](https://github.com/fspiritosi/postacontrol/release
 | Debian 13 o posterior | `.deb` | ✅ Disponible |
 | Fedora 42 o posterior | `.rpm` | ✅ Disponible |
 | Otras distribuciones | Compilar desde el código | ⚙️ Ver más abajo |
-| Windows / macOS | — | ❌ No disponible por ahora |
+| Windows 10 / 11 (64 bits) | Instalador `.exe` | 🧪 En prueba |
+| macOS | — | ❌ No disponible por ahora |
 
 El gestor de paquetes instala solo lo que la app necesita: GTK4, WebKitGTK 6,
 los diccionarios del corrector (español e inglés) y `xdg-utils`.
@@ -173,6 +175,29 @@ los diccionarios del corrector (español e inglés) y `xdg-utils`.
    ```sh
    sudo dnf install ./postacontrol-X.Y.Z-1.x86_64.rpm
    ```
+
+### Windows
+
+1. Bajá el archivo `postacontrol-X.Y.Z-amd64-setup.exe` de la
+   [última versión](https://github.com/fspiritosi/postacontrol/releases/latest).
+2. Abrilo. Se instala solo para tu usuario y no pide permisos de administrador.
+   Si hace falta, también instala WebView2, el componente de Windows con el
+   que se dibuja la app.
+3. El instalador no está firmado, así que Windows puede mostrar «Windows
+   protegió su PC». Tocá **Más información** y después **Ejecutar de todas
+   formas**.
+4. Para que los enlaces de correo (`mailto:`) abran PostaControl, marcá la
+   opción de la última pantalla o andá a *Configuración → Aplicaciones →
+   Aplicaciones predeterminadas → PostaControl*.
+
+Para actualizar, instalá la versión nueva encima: tus cuentas y tu correo se
+conservan. Si PostaControl está abierto, el instalador te pide cerrarlo desde
+el ícono de la bandeja (**Salir**).
+
+Para desinstalar, usá *Configuración → Aplicaciones → Aplicaciones
+instaladas → PostaControl*. Tus datos quedan en `%LOCALAPPDATA%\PostaControl`
+por si volvés a instalarla; las contraseñas están en el Administrador de
+credenciales de Windows.
 
 ### Desde la terminal, con `gh`
 
