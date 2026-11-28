@@ -274,6 +274,7 @@ Comandos principales:
 | `task check` | Verificación completa: `go vet`, tests de Go, tipos, tests y lint del frontend |
 | `task package` | Arma el `.deb` y el `.rpm` en `bin/` |
 | `task install:desktop` | Instala la app en `~/.local` (binario, íconos y lanzador), sin paquete |
+| `task windows:package GOOS=windows` | Arma el instalador de Windows en `bin/postacontrol-amd64-installer.exe` (desde Linux; necesita `makensis`: `sudo apt install nsis` o `sudo dnf install mingw32-nsis`) |
 
 ## Tecnología
 
