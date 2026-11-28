@@ -467,13 +467,6 @@ func (s *MailService) StagedInfo(ctx context.Context, ids []int64) ([]model.Stag
 	return s.core.StagedInfo(ctx, ids)
 }
 
-func suggestedFilename(name string) string {
-	if name == "" {
-		return "adjunto"
-	}
-	return name
-}
-
 // OpenMailto abre el redactor de PostaControl con los datos de un enlace
 // mailto:. accountID es la cuenta remitente; 0 o inexistente, la primera.
 func (s *MailService) OpenMailto(ctx context.Context, link string, accountID int64) error {
