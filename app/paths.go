@@ -5,17 +5,31 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 )
 
-// DataDir devuelve el directorio de datos: $XDG_DATA_HOME/postacontrol o
-// ~/.local/share/postacontrol.
+// DataDir devuelve el directorio de datos. En Linux, $XDG_DATA_HOME/postacontrol
+// o ~/.local/share/postacontrol; en Windows, %LOCALAPPDATA%\PostaControl.
 func DataDir() (string, error) {
-	if x := os.Getenv("XDG_DATA_HOME"); x != "" {
+	return dataDirFor(runtime.GOOS, os.Getenv, os.UserHomeDir)
+}
+
+func dataDirFor(goos string, getenv func(string) string, home func() (string, error)) (string, error) {
+	if goos == "windows" {
+		// Local y no Roaming: la base y los correos bajados no deben viajar
+		// con el perfil de un dominio.
+		if x := getenv("LOCALAPPDATA"); x != "" {
+			return filepath.Join(x, "PostaControl"), nil
+		}
+	} else if x := getenv("XDG_DATA_HOME"); x != "" {
 		return filepath.Join(x, "postacontrol"), nil
 	}
-	home, err := os.UserHomeDir()
+	h, err := home()
 	if err != nil {
 		return "", fmt.Errorf("app: no se pudo ubicar el directorio personal: %w", err)
 	}
-	return filepath.Join(home, ".local", "share", "postacontrol"), nil
+	if goos == "windows" {
+		return filepath.Join(h, "AppData", "Local", "PostaControl"), nil
+	}
+	return filepath.Join(h, ".local", "share", "postacontrol"), nil
 }
