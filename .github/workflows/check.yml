@@ -23,3 +23,29 @@ jobs:
 
       - name: task check
         run: task check
+
+  # Los tests de Go en Windows: rutas, permisos y renombres de archivos se
+  # comportan distinto que en Linux. El frontend ya se verifica en check.
+  windows:
+    runs-on: windows-2025
+    env:
+      # Como el .exe que se publica (build/windows/Taskfile.yml).
+      CGO_ENABLED: "0"
+    steps:
+      # Sin conversión a CRLF: los tests leen archivos de prueba byte a byte.
+      - run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: go vet y go test
+        shell: bash
+        run: |
+          # main.go embebe frontend/dist: para los tests de Go alcanza una página vacía.
+          mkdir -p frontend/dist
+          echo '<!doctype html>' > frontend/dist/index.html
+          go vet . ./app/... ./core/...
+          go test . ./app/... ./core/...
