@@ -153,8 +153,9 @@ PostaControl se distribuye para **Linux (x86_64)** y, en prueba, para
 | Windows 10 / 11 (64 bits) | Instalador `.exe` | 🧪 En prueba |
 | macOS | — | ❌ No disponible por ahora |
 
-El gestor de paquetes instala solo lo que la app necesita: GTK4, WebKitGTK 6,
-los diccionarios del corrector (español e inglés) y `xdg-utils`.
+En Linux, el gestor de paquetes instala solo lo que la app necesita: GTK4,
+WebKitGTK 6, los diccionarios del corrector (español e inglés) y `xdg-utils`.
+En Windows, el instalador agrega WebView2 si falta (Windows 11 ya lo trae).
 
 ### Ubuntu y Debian
 
@@ -180,24 +181,18 @@ los diccionarios del corrector (español e inglés) y `xdg-utils`.
 
 1. Bajá el archivo `postacontrol-X.Y.Z-amd64-setup.exe` de la
    [última versión](https://github.com/fspiritosi/postacontrol/releases/latest).
-2. Abrilo. Se instala solo para tu usuario y no pide permisos de administrador.
-   Si hace falta, también instala WebView2, el componente de Windows con el
-   que se dibuja la app.
-3. El instalador no está firmado, así que Windows puede mostrar «Windows
-   protegió su PC». Tocá **Más información** y después **Ejecutar de todas
-   formas**.
-4. Para que los enlaces de correo (`mailto:`) abran PostaControl, marcá la
-   opción de la última pantalla o andá a *Configuración → Aplicaciones →
-   Aplicaciones predeterminadas → PostaControl*.
+2. Abrilo con doble clic. Como el instalador no está firmado, Windows puede
+   mostrar **«Windows protegió su PC»**: tocá **Más información** y después
+   **Ejecutar de todas formas**.
+3. Seguí los pasos del instalador. Se instala solo para tu usuario, en
+   `%LOCALAPPDATA%\Programs\PostaControl`, y no pide permisos de
+   administrador. Si a tu Windows le falta WebView2, lo baja e instala en el
+   mismo paso (hace falta conexión a internet).
+4. En la última pantalla podés dejar marcado **Abrir PostaControl** y, si
+   querés que los enlaces `mailto:` abran la app, marcar **Elegir PostaControl
+   para los enlaces de correo** (ver [Primeros pasos](#primeros-pasos)).
 
-Para actualizar, instalá la versión nueva encima: tus cuentas y tu correo se
-conservan. Si PostaControl está abierto, el instalador te pide cerrarlo desde
-el ícono de la bandeja (**Salir**).
-
-Para desinstalar, usá *Configuración → Aplicaciones → Aplicaciones
-instaladas → PostaControl*. Tus datos quedan en `%LOCALAPPDATA%\PostaControl`
-por si volvés a instalarla; las contraseñas están en el Administrador de
-credenciales de Windows.
+El instalador crea accesos en el menú Inicio y en el escritorio.
 
 ### Desde la terminal, con `gh`
 
@@ -214,20 +209,40 @@ gh release download -R fspiritosi/postacontrol -p '*.rpm' -D /tmp/postacontrol
 sudo dnf install /tmp/postacontrol/postacontrol-*.x86_64.rpm
 ```
 
+En Windows, desde PowerShell:
+
+```powershell
+gh release download -R fspiritosi/postacontrol -p '*-setup.exe' -D "$env:TEMP\postacontrol"
+Get-ChildItem "$env:TEMP\postacontrol\postacontrol-*-setup.exe" | Select-Object -First 1 | ForEach-Object { Start-Process $_.FullName }
+```
+
 ### Verificar la descarga
 
-Cada versión trae un archivo `SHA256SUMS`. Con el paquete y ese archivo en la
-misma carpeta:
+Cada versión trae un archivo `SHA256SUMS`. En Linux, con el paquete y ese
+archivo en la misma carpeta:
 
 ```sh
 sha256sum -c SHA256SUMS --ignore-missing
 ```
 
+En Windows, desde PowerShell en la carpeta de la descarga, calculá el hash y
+comparalo con la línea del instalador en `SHA256SUMS`:
+
+```powershell
+(Get-FileHash .\postacontrol-X.Y.Z-amd64-setup.exe -Algorithm SHA256).Hash.ToLower()
+Select-String -Path .\SHA256SUMS -Pattern 'setup.exe'
+```
+
 ### Actualizar
 
-El mismo comando de instalación, con el paquete nuevo, actualiza la versión
-anterior. Tus cuentas y tu correo se conservan. Después de actualizar, salí de
-la app desde el ícono de la bandeja (**Salir**) y volvé a abrirla.
+- **Linux:** el mismo comando de instalación, con el paquete nuevo, actualiza
+  la versión anterior. Después, salí de la app desde el ícono de la bandeja
+  (**Salir**) y volvé a abrirla.
+- **Windows:** abrí el instalador nuevo y seguí los pasos: se instala encima
+  de la versión anterior. Si PostaControl está abierto, el instalador te pide
+  cerrarlo desde el ícono de la bandeja (**Salir**) y tocar **Reintentar**.
+
+Tus cuentas y tu correo se conservan.
 
 > [!NOTE]
 > Algunas versiones actualizan la base de datos local. Cuando eso pasa, las
@@ -235,18 +250,31 @@ la app desde el ícono de la bandeja (**Salir**) y volvé a abrirla.
 
 ### Desinstalar
 
+En Linux:
+
 ```sh
 sudo apt remove postacontrol   # Ubuntu / Debian
 sudo dnf remove postacontrol   # Fedora
 ```
 
+En Windows: *Configuración → Aplicaciones → Aplicaciones instaladas*
+(en Windows 10, *Aplicaciones y características*), buscá **PostaControl** y
+tocá **Desinstalar**. Si la app está abierta, primero salí desde la bandeja.
+
 Tus datos locales (caché del correo, contactos, firmas y configuración) quedan
-en `~/.local/share/postacontrol` por si volvés a instalarla. Para borrarlos
-también, eliminá esa carpeta. Las contraseñas están en el llavero del sistema.
+guardados por si volvés a instalarla:
+
+| Sistema | Datos | Contraseñas |
+|---|---|---|
+| Linux | `~/.local/share/postacontrol` | Llavero del sistema |
+| Windows | `%LOCALAPPDATA%\PostaControl` | Administrador de credenciales → *Credenciales de Windows*, las que empiezan con `postacontrol:` |
+
+Para borrarlos también, eliminá esa carpeta y esas contraseñas.
 
 ## Primeros pasos
 
-1. Abrí **PostaControl** desde el menú de aplicaciones.
+1. Abrí **PostaControl** desde el menú de aplicaciones (en Windows, desde el
+   menú Inicio).
 2. Agregá una cuenta con tu correo y tu contraseña. La app intenta detectar
    los servidores IMAP y SMTP; si no puede, los cargás a mano. Antes de
    guardar, prueba la conexión.
@@ -255,17 +283,23 @@ también, eliminá esa carpeta. Las contraseñas están en el llavero del sistem
    - **KDE:** *Preferencias del sistema → Aplicaciones predeterminadas →
      Cliente de correo*.
    - **GNOME:** *Configuración → Aplicaciones predeterminadas → Correo*.
-   - **Terminal:**
+   - **Terminal (Linux):**
 
      ```sh
      xdg-mime default ar.com.codecontrol.postacontrol.desktop x-scheme-handler/mailto
      ```
 
+   - **Windows 11:** *Configuración → Aplicaciones → Aplicaciones
+     predeterminadas*, buscá **PostaControl** y elegila para **MAILTO**.
+   - **Windows 10:** *Configuración → Aplicaciones → Aplicaciones
+     predeterminadas → Correo electrónico → PostaControl*.
+
 4. Opcional: en *Configuración → General*, activá **Iniciar al abrir sesión**.
 
 Al cerrar la ventana, la app queda en la bandeja del sistema y sigue
 recibiendo correo. Para cerrarla del todo, usá **Salir** desde el ícono de la
-bandeja.
+bandeja. En Windows, si no ves el ícono, tocá la flecha **^** junto al reloj;
+podés arrastrarlo a la barra de tareas para que quede siempre a la vista.
 
 ## Compilar desde el código
 
