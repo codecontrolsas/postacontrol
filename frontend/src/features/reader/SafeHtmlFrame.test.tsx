@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("../../../bindings/postacontrol/app/mailservice", () => ({
@@ -7,22 +7,18 @@ vi.mock("../../../bindings/postacontrol/app/mailservice", () => ({
 }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
-vi.stubGlobal(
-  "ResizeObserver",
-  class {
-    observe() {}
-    disconnect() {}
-  },
-);
-
 import * as svc from "../../../bindings/postacontrol/app/mailservice";
-import { SafeHtmlFrame, handleFrameClick } from "./SafeHtmlFrame";
+import { FRAME_SCRIPT_HASH } from "@/lib/frameBridge";
+import { SafeHtmlFrame } from "./SafeHtmlFrame";
 
 describe("SafeHtmlFrame", () => {
-  it("usa sandbox sin scripts ni popups", () => {
+  // Origen opaco: el correo no comparte origen con la app, y el único script
+  // que corre adentro es el puente, habilitado por hash en la CSP.
+  it("usa sandbox de origen opaco, sin popups", () => {
     render(<SafeHtmlFrame html="<p>hola</p>" text="" allowRemote={false} accountId={1} />);
-    const frame = screen.getByTitle("Contenido del correo");
-    expect(frame.getAttribute("sandbox")).toBe("allow-same-origin");
+    const frame = screen.getByTitle("Contenido del correo") as HTMLIFrameElement;
+    expect(frame.getAttribute("sandbox")).toBe("allow-scripts");
+    expect(frame.srcdoc).toContain(FRAME_SCRIPT_HASH);
   });
 
   it("sin HTML muestra el texto plano", () => {
@@ -70,55 +66,50 @@ describe("SafeHtmlFrame", () => {
   });
 });
 
-describe("handleFrameClick", () => {
-  it("abre afuera los enlaces HTML y cancela la navegación", () => {
-    document.body.innerHTML = '<a href="https://x.y/"><span id="in">x</span></a>';
-    const ev = new MouseEvent("click", { bubbles: true, cancelable: true });
-    const spy = vi.spyOn(ev, "preventDefault");
-    document.body.addEventListener("click", (e) => handleFrameClick(e, 7), { once: true });
-    document.getElementById("in")!.dispatchEvent(ev);
-    expect(spy).toHaveBeenCalled();
-    expect(svc.OpenExternal).toHaveBeenCalledWith("https://x.y/");
-  });
+describe("SafeHtmlFrame con HTML", () => {
+  const frameOf = () => screen.getByTitle("Contenido del correo") as HTMLIFrameElement;
+  const send = (data: unknown, source: Window | null) =>
+    act(() => {
+      window.dispatchEvent(new MessageEvent("message", { data, source }));
+    });
 
-  it("ignora los <a> de SVG", () => {
+  it("un enlace avisado por el iframe se abre afuera", () => {
     vi.mocked(svc.OpenExternal).mockClear();
-    document.body.innerHTML =
-      '<svg><a href="https://x.y/"><text id="t">x</text></a></svg>';
-    const ev = new MouseEvent("click", { bubbles: true, cancelable: true });
-    document.body.addEventListener("click", (e) => handleFrameClick(e, 7), { once: true });
-    document.getElementById("t")!.dispatchEvent(ev);
-    expect(ev.defaultPrevented).toBe(false);
-    expect(svc.OpenExternal).not.toHaveBeenCalled();
-  });
-});
-
-describe("handleFrameClick entre realms", () => {
-  it("funciona con un <a> creado en el documento de un iframe", () => {
-    vi.mocked(svc.OpenExternal).mockClear();
-    const frame = document.createElement("iframe");
-    document.body.appendChild(frame);
-    const idoc = frame.contentDocument!;
-    const a = idoc.createElement("a");
-    a.setAttribute("href", "https://x.y/");
-    a.textContent = "x";
-    idoc.body.appendChild(a);
-    // Precondición: el constructor del iframe es otro.
-    expect(a instanceof window.HTMLAnchorElement).toBe(false);
-    const ev = new (frame.contentWindow as unknown as typeof globalThis).MouseEvent("click", { bubbles: true, cancelable: true });
-    idoc.addEventListener("click", (e) => handleFrameClick(e, 7), { once: true });
-    a.dispatchEvent(ev);
-    expect(ev.defaultPrevented).toBe(true);
+    render(<SafeHtmlFrame html="<p>x</p>" text="" allowRemote={false} accountId={7} />);
+    send({ kind: "link", href: "https://x.y/" }, frameOf().contentWindow);
     expect(svc.OpenExternal).toHaveBeenCalledWith("https://x.y/");
   });
 
   it("los mailto: abren el redactor con la cuenta y no el navegador", () => {
     vi.mocked(svc.OpenExternal).mockClear();
-    document.body.innerHTML = '<a href="mailto:a@x.com"><span id="m">x</span></a>';
-    const ev = new MouseEvent("click", { bubbles: true, cancelable: true });
-    document.body.addEventListener("click", (e) => handleFrameClick(e, 7), { once: true });
-    document.getElementById("m")!.dispatchEvent(ev);
+    render(<SafeHtmlFrame html="<p>x</p>" text="" allowRemote={false} accountId={7} />);
+    send({ kind: "link", href: "mailto:a@x.com" }, frameOf().contentWindow);
     expect(svc.OpenMailto).toHaveBeenCalledWith("mailto:a@x.com", 7);
+    expect(svc.OpenExternal).not.toHaveBeenCalled();
+  });
+
+  it("ignora mensajes que no vienen de su iframe", () => {
+    vi.mocked(svc.OpenExternal).mockClear();
+    render(<SafeHtmlFrame html="<p>x</p>" text="" allowRemote={false} accountId={7} />);
+    send({ kind: "link", href: "https://x.y/" }, window);
+    send({ kind: "link", href: "https://x.y/" }, null);
+    expect(svc.OpenExternal).not.toHaveBeenCalled();
+  });
+
+  it("toma la altura que avisa el iframe", () => {
+    render(<SafeHtmlFrame html="<p>x</p>" text="" allowRemote={false} accountId={7} />);
+    send({ kind: "height", height: 321 }, frameOf().contentWindow);
+    expect(frameOf().style.height).toBe("321px");
+    send({ kind: "height", height: "9999" }, frameOf().contentWindow);
+    expect(frameOf().style.height).toBe("321px");
+  });
+
+  it("al desmontarse deja de escuchar", () => {
+    vi.mocked(svc.OpenExternal).mockClear();
+    const { unmount } = render(<SafeHtmlFrame html="<p>x</p>" text="" allowRemote={false} accountId={7} />);
+    const win = frameOf().contentWindow;
+    unmount();
+    send({ kind: "link", href: "https://x.y/" }, win);
     expect(svc.OpenExternal).not.toHaveBeenCalled();
   });
 });

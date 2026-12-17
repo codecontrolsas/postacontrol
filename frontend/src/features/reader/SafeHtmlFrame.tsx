@@ -5,18 +5,6 @@ import { errorMessage } from "@/lib/errors";
 import { linkify } from "@/lib/linkify";
 import { buildSrcDoc } from "@/lib/srcdoc";
 
-// Intercepta clics en enlaces HTML del documento del correo y los abre afuera.
-// Solo <a> HTML con href string (los <a> de SVG tienen un SVGAnimatedString).
-// Sin instanceof: el nodo vive en otro realm (el del iframe).
-export function handleFrameClick(ev: Event, accountId: number): void {
-  const a = (ev.target as Element | null)?.closest?.("a");
-  if (!a || a.namespaceURI !== "http://www.w3.org/1999/xhtml" || a.localName !== "a") return;
-  const href = (a as unknown as { href?: unknown }).href;
-  if (typeof href !== "string" || href === "") return;
-  ev.preventDefault();
-  openLink(href, accountId);
-}
-
 // Los mailto: abren el redactor de PostaControl con la cuenta del correo.
 function openLink(href: string, accountId: number): void {
   const open = /^mailto:/i.test(href) ? svc.OpenMailto(href, accountId) : svc.OpenExternal(href);
@@ -25,23 +13,36 @@ function openLink(href: string, accountId: number): void {
 
 type Props = { html: string; text: string; allowRemote: boolean; accountId: number; bare?: boolean };
 
-// El cuerpo del correo vive en un iframe aislado: sandbox sin scripts ni
-// popups, CSP restrictiva en el documento y los enlaces salen al navegador.
+type FrameMessage = { kind?: unknown; href?: unknown; height?: unknown };
+
+// El cuerpo del correo vive en un iframe aislado: sandbox de origen opaco y
+// sin popups, CSP que solo deja correr el script puente (frameBridge). El
+// puente avisa por postMessage los clics en enlaces, que salen al navegador o
+// al redactor, y la altura del documento.
 export function SafeHtmlFrame({ html, text, allowRemote, accountId, bare = false }: Props) {
   const margin = bare ? "mt-1" : "m-6";
   const ref = useRef<HTMLIFrameElement>(null);
   const srcDoc = useMemo(
-    () => (html ? buildSrcDoc(html, { allowRemote }) : ""),
+    () => (html ? buildSrcDoc(html, { allowRemote, bridge: true }) : ""),
     [html, allowRemote],
   );
-  const observer = useRef<ResizeObserver | null>(null);
-  // Corta el observer al cambiar el HTML, pasar a texto plano o desmontar.
+  // Solo se atienden mensajes de este iframe: los demás frames también
+  // pueden escribirle a la ventana.
   useEffect(() => {
-    return () => {
-      observer.current?.disconnect();
-      observer.current = null;
+    if (!html) return;
+    const onMessage = (ev: MessageEvent) => {
+      const frame = ref.current;
+      if (!frame || ev.source === null || ev.source !== frame.contentWindow) return;
+      const msg = (ev.data ?? {}) as FrameMessage;
+      if (msg.kind === "link" && typeof msg.href === "string" && msg.href !== "") {
+        openLink(msg.href, accountId);
+      } else if (msg.kind === "height" && typeof msg.height === "number" && Number.isFinite(msg.height)) {
+        frame.style.height = `${Math.max(0, Math.ceil(msg.height))}px`;
+      }
     };
-  }, [html]);
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, [html, accountId]);
 
   if (!html) {
     return (
@@ -74,31 +75,13 @@ export function SafeHtmlFrame({ html, text, allowRemote, accountId, bare = false
     );
   }
 
-  const onLoad = () => {
-    const frame = ref.current;
-    const doc = frame?.contentDocument;
-    if (!frame || !doc) return;
-    const fit = () => {
-      frame.style.height = "0px"; // permite que también se achique
-      // documentElement incluye los márgenes del body (body.scrollHeight no).
-      frame.style.height = `${doc.documentElement.scrollHeight}px`;
-    };
-    fit();
-    observer.current?.disconnect();
-    observer.current = new ResizeObserver(fit);
-    observer.current.observe(doc.documentElement);
-    doc.addEventListener("load", fit, true); // imágenes que cargan después
-    doc.addEventListener("click", (ev) => handleFrameClick(ev, accountId));
-  };
-
   return (
     <div className={`${margin} overflow-hidden rounded-lg bg-white shadow-sm ring-1 ring-border`}>
       <iframe
         ref={ref}
         title="Contenido del correo"
-        sandbox="allow-same-origin"
+        sandbox="allow-scripts"
         srcDoc={srcDoc}
-        onLoad={onLoad}
         className="block w-full border-0 bg-white"
       />
     </div>

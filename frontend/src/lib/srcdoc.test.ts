@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { FRAME_SCRIPT, FRAME_SCRIPT_HASH } from "./frameBridge";
 import { buildSrcDoc } from "./srcdoc";
 
 const html = '<p>Hola</p><img data-remote-src="https://t.example/p.gif">';
@@ -26,7 +27,16 @@ describe("buildSrcDoc", () => {
   it("no introduce scripts", () => {
     const out = buildSrcDoc("<p>x</p><script>alert(1)</script>", { allowRemote: false });
     expect(out).toContain("default-src 'none'");
-    expect(out).not.toContain("allow-scripts");
+    expect(out).not.toContain("script-src");
+    expect(out).not.toContain(FRAME_SCRIPT);
     expect(out).toContain("<base target=\"_blank\">");
+  });
+
+  it("con el puente, solo el script propio queda habilitado por su hash", () => {
+    const out = buildSrcDoc("<p>x</p>", { allowRemote: false, bridge: true });
+    expect(out).toContain(`script-src '${FRAME_SCRIPT_HASH}';`);
+    expect(out).not.toContain("script-src 'unsafe-inline'");
+    expect(out).toContain(`<script>${FRAME_SCRIPT}</script>`);
+    expect(out).toContain("default-src 'none'");
   });
 });
