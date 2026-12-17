@@ -59,6 +59,8 @@ en el servidor si no se lo pedís.
 
 - Varias cuentas IMAP/SMTP con autoconfiguración de servidores.
 - Bandeja unificada opcional o un árbol de carpetas por cuenta.
+- Indicador de conexión al pie de la barra lateral: si cada cuenta está
+  conectada, lenta o sin respuesta, y cuánto tarda su servidor en contestar.
 - Conversaciones, etiquetas, destacados y colores por carpeta.
 - Sidebar plegable a una columna de íconos para pantallas chicas.
 - Imágenes remotas bloqueadas por defecto, con permiso por remitente.

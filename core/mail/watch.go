@@ -175,15 +175,18 @@ func (c *Core) watchAccount(ctx context.Context, accountID int64) {
 				// la sincronización periódica saltea la cuenta en pausa, así
 				// que si el vigía no avisa nadie lo hace.
 				c.noteAuthFailure(accountID)
+				c.connAuthFailed(accountID)
 				c.emit(EventSyncError, map[string]any{"accountId": accountID, "message": ue.Msg})
 				continue
 			}
+			c.watcherDown(accountID)
 			if !backoff() {
 				return
 			}
 			continue
 		}
 		c.clearAuthFailure(accountID)
+		c.connOK(accountID)
 		// 4. IDLE hasta que se corte.
 		start := time.Now()
 		err = c.watchSession(ctx, conn, inbox, kick)
@@ -191,6 +194,7 @@ func (c *Core) watchAccount(ctx context.Context, accountID int64) {
 		if ctx.Err() != nil || errors.Is(err, imapx.ErrUnsupported) {
 			return
 		}
+		c.watcherDown(accountID)
 		// 5. Reconectar con espera.
 		if time.Since(start) >= watchStable {
 			step = 0

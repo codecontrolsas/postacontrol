@@ -302,6 +302,55 @@ export interface ComposeDraft {
 export type ComposeMode = string;
 
 /**
+ * ConnState es cómo está la conexión de una cuenta con su servidor de correo.
+ */
+export enum ConnState {
+    /**
+     * The Go zero value for the underlying type of the enum.
+     */
+    $zero = "",
+
+    /**
+     * todavía no se sabe
+     */
+    ConnConnecting = "connecting",
+    ConnOnline = "online",
+
+    /**
+     * contesta, pero tarda
+     */
+    ConnSlow = "slow",
+
+    /**
+     * no contesta o no hay red
+     */
+    ConnOffline = "offline",
+
+    /**
+     * rechazó la contraseña
+     */
+    ConnAuth = "auth",
+};
+
+/**
+ * ConnStatus es el estado de la conexión de una cuenta, para el indicador.
+ */
+export interface ConnStatus {
+    "accountId": number;
+    "state": ConnState;
+
+    /**
+     * lo que tardó en contestar; 0 = sin medir
+     */
+    "latencyMs": number;
+
+    /**
+     * última vez que contestó; nil = nunca en esta sesión
+     */
+    "lastOk": string | null;
+}
+
+/**
  * Contact es una ficha de la libreta local.
  */
 export interface Contact {

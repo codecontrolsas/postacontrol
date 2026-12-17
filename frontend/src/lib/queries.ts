@@ -19,6 +19,16 @@ export function useAccounts() {
   });
 }
 
+// Estado de la conexión de cada cuenta. El núcleo avisa cuando cambia
+// (mail:conn-changed); con live, el panel abierto refresca también la demora.
+export function useConnStatus(live: boolean) {
+  return useQuery({
+    queryKey: ["conn-status"],
+    queryFn: async () => (await svc.ConnStatus()) ?? [],
+    refetchInterval: live ? 5000 : false,
+  });
+}
+
 export function useSignatures() {
   return useQuery({
     queryKey: ["signatures"],

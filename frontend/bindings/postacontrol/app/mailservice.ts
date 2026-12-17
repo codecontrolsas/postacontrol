@@ -125,6 +125,13 @@ export function ComposeSendStarted(draftID: number): $CancellablePromise<void> {
 }
 
 /**
+ * ConnStatus devuelve el estado de la conexión de cada cuenta con su servidor.
+ */
+export function ConnStatus(): $CancellablePromise<model$0.ConnStatus[] | null> {
+    return $Call.ByID(3645598371);
+}
+
+/**
  * ConnectTaskapp abre el navegador para autorizar la app y espera el permiso.
  * Si el usuario cancela, el error es "taskapp-cancelled".
  */

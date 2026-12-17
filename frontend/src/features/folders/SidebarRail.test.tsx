@@ -6,6 +6,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../../../bindings/postacontrol/app/mailservice", () => ({
   GetSettings: vi.fn(() => Promise.resolve({ unifiedInbox: false })),
   ListFolders: vi.fn(() => Promise.resolve([])),
+  ConnStatus: vi.fn(() => Promise.resolve([])),
   RenameFolder: vi.fn(() => Promise.resolve({})),
   MoveMessages: vi.fn(() => Promise.resolve()),
   ListLocalDrafts: vi.fn(() => Promise.resolve([])),

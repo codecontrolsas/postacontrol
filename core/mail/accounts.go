@@ -280,6 +280,7 @@ func (c *Core) RemoveAccount(ctx context.Context, id int64) error {
 		return asUserError(err)
 	}
 	c.dropConn(id)
+	c.forgetHealth(id)
 	c.emit(EventAccountsChanged, nil)
 	return nil
 }

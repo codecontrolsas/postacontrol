@@ -769,6 +769,25 @@ type MessageInvite struct {
 	ReplyStatus string    `json:"replyStatus"`
 }
 
+// ConnState es cómo está la conexión de una cuenta con su servidor de correo.
+type ConnState string
+
+const (
+	ConnConnecting ConnState = "connecting" // todavía no se sabe
+	ConnOnline     ConnState = "online"
+	ConnSlow       ConnState = "slow"    // contesta, pero tarda
+	ConnOffline    ConnState = "offline" // no contesta o no hay red
+	ConnAuth       ConnState = "auth"    // rechazó la contraseña
+)
+
+// ConnStatus es el estado de la conexión de una cuenta, para el indicador.
+type ConnStatus struct {
+	AccountID int64      `json:"accountId"`
+	State     ConnState  `json:"state"`
+	LatencyMs int64      `json:"latencyMs"` // lo que tardó en contestar; 0 = sin medir
+	LastOK    *time.Time `json:"lastOk"`    // última vez que contestó; nil = nunca en esta sesión
+}
+
 // RespondResult es lo que deja responder una invitación.
 type RespondResult struct {
 	Warning string `json:"warning"`

@@ -7,6 +7,8 @@ const (
 	EventFolderUpdated   = "mail:folder-updated"   // data: {"folderId": int64}
 	EventSyncProgress    = "mail:sync-progress"    // data: {"folderId": int64, "done": int, "total": int}
 	EventSyncError       = "mail:sync-error"       // data: {"accountId": int64, "message": string}
+	// EventConnChanged: cambió el estado de la conexión de una cuenta (ver ConnStatus).
+	EventConnChanged = "mail:conn-changed" // data: {"accountId": int64, "state": string}
 	// EventNewMail: llegó correo no leído a una Entrada (nunca en la primera sincronización).
 	EventNewMail           = "mail:new-mail"           // data: model.NewMail
 	EventSettingsChanged   = "mail:settings-changed"   // data: nil
