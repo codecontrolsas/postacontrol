@@ -36,7 +36,7 @@ const account: Account = {
 const ana = { name: "Ana", email: "ana@x.y" };
 const contact: Contact = { id: 7, name: "Ana", emails: ["ana@x.y"], phones: [], company: "", notes: "" };
 
-function setup(role: string, labels: number[] = [], over: Partial<MessageDetail> = {}) {
+function setup(role: string, labels: number[] = [], over: Partial<MessageDetail> = {}, view: ShellState["view"] = { kind: "folder", folderId: 3 }) {
   const folder: Folder = {
     id: 3, accountId: 7, name: "F", delimiter: "/", role, unread: 0, total: 0, selectable: true, position: 0, color: "",
   };
@@ -51,7 +51,7 @@ function setup(role: string, labels: number[] = [], over: Partial<MessageDetail>
   vi.mocked(svc.ListFolders).mockResolvedValue([folder]);
   const openContact = vi.fn();
   const state = {
-    view: { kind: "folder", folderId: 3 },
+    view,
     messageId: 1,
     selectView: vi.fn(),
     selectMessage: vi.fn(),
@@ -71,6 +71,23 @@ function setup(role: string, labels: number[] = [], over: Partial<MessageDetail>
   );
   return { openContact, user: userEvent.setup(), client };
 }
+
+describe("MessageView: color de la cuenta", () => {
+  const dot = async () => {
+    const line = await screen.findByText(/yo@b\.c ·/);
+    return line.querySelector('[style*="background-color"]');
+  };
+
+  it("en la vista unificada lo muestra", async () => {
+    setup("inbox", [], {}, { kind: "unified", role: "inbox" });
+    expect(await dot()).not.toBeNull();
+  });
+
+  it("en una carpeta no, pero sí la dirección", async () => {
+    setup("inbox");
+    expect(await dot()).toBeNull();
+  });
+});
 
 describe("MessageView: contactos", () => {
   beforeEach(() => {

@@ -11,6 +11,7 @@ import { errorMessage } from "@/lib/errors";
 import { folderLabel } from "@/lib/folders";
 import { useAllFolders, useSearch } from "@/lib/queries";
 import { cn } from "@/lib/utils";
+import { mixesAccounts } from "@/lib/view";
 import { MessageRow } from "../messages/MessageRow";
 import { useFlatRowMenu } from "../messages/useFlatRowMenu";
 import { SelectionBar } from "../messages/SelectionBar";
@@ -76,7 +77,9 @@ export function SearchResults({ accounts, state, search }: Props) {
   const rowMenu = useFlatRowMenu(state, barTargets);
 
   const colorOf = (accountId: number) =>
-    accounts.find((a) => a.id === accountId)?.color;
+    mixesAccounts(view, search)
+      ? accounts.find((a) => a.id === accountId)?.color
+      : undefined;
   const labelOf = (id: number) => {
     const f = folders.find((x) => x.id === id);
     return f ? folderLabel(f) : undefined;

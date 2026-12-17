@@ -21,6 +21,13 @@ export const UNIFIED_LABEL: Record<UnifiedRole, string> = {
   trash: "Papelera",
 };
 
+// Dice si lo que se muestra puede juntar correos de varias cuentas: ahí el color
+// de la cuenta ayuda; en una carpeta son todos de la misma y el punto sobra.
+export function mixesAccounts(view: View | null, search: { scope: "all" | "folder" } | null): boolean {
+  if (view?.kind !== "folder") return true;
+  return search != null && search.scope === "all";
+}
+
 const VIEW_KEY = "pc:view";
 
 export function isView(v: unknown): v is View {

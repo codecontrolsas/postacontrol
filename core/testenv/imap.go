@@ -47,6 +47,7 @@ type IMAP struct {
 	// noPermFlags: SELECT y EXAMINE mandan PERMANENTFLAGS vacío.
 	// rejectKeywords: STORE con algún keyword responde NO.
 	noKeywords, noPermFlags, rejectKeywords bool
+	muted                                   chan struct{} // ver Mute
 }
 
 // Sessions devuelve cuántas conexiones aceptó el servidor desde que arrancó

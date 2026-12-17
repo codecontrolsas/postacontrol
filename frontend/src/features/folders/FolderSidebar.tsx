@@ -17,6 +17,7 @@ import { PasswordDialog } from "../accounts/PasswordDialog";
 import type { ShellState } from "../layout/MailShell";
 import { SettingsDialog } from "../settings/SettingsDialog";
 import { AccountSection, ROLE_ICON } from "./AccountSection";
+import { ConnIndicator } from "./ConnIndicator";
 import { SidebarRail } from "./SidebarRail";
 
 const COLLAPSED_KEY = "pc:collapsed";
@@ -289,6 +290,7 @@ export function FolderSidebar({
         <CalendarRow state={state} />
       </nav>
       <div className="space-y-0.5 border-t p-2">
+        <ConnIndicator accounts={accounts} />
         <Button variant="ghost" className="w-full justify-start" onClick={() => setAddOpen(true)}>
           <PlusIcon /> Agregar cuenta
         </Button>

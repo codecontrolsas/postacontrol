@@ -107,6 +107,7 @@ func (c *Core) networkChanged(addrs map[string]bool, resumed bool) {
 	}
 
 	c.wakeWatchers()
+	c.kickProbe()
 	slog.Info("red: cambió la conexión", "cortadas", len(cut), "suspension", resumed)
 }
 

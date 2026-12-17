@@ -87,6 +87,8 @@ func (s *MailService) ServiceStartup(ctx context.Context, _ application.ServiceO
 	// Si la red cambia (wifi que se reconecta, vuelta de una suspensión),
 	// corta las conexiones que quedaron colgadas y reconecta los vigías.
 	core.StartNetworkWatch(ctx)
+	// Mide la conexión de cada cuenta para el indicador de la barra lateral.
+	core.StartConnWatch(ctx)
 	core.StartIndexing(ctx)
 	// La copia es semanal; revisar cada pocas horas alcanza para no saltearla
 	// si la PC se usa poco.
@@ -223,6 +225,11 @@ func (s *MailService) SetFolderOrder(ctx context.Context, accountID int64, folde
 // SetFolderColor guarda el color local de la carpeta ("" = sin color).
 func (s *MailService) SetFolderColor(ctx context.Context, folderID int64, color string) error {
 	return s.core.SetFolderColor(ctx, folderID, color)
+}
+
+// ConnStatus devuelve el estado de la conexión de cada cuenta con su servidor.
+func (s *MailService) ConnStatus(ctx context.Context) ([]model.ConnStatus, error) {
+	return s.core.ConnStatus(ctx)
 }
 
 func (s *MailService) SyncAccount(ctx context.Context, accountID int64) error {

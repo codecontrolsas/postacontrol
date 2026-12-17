@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { UNIFIED_LABEL, type UnifiedRole, type View } from "@/lib/view";
 import type { ShellState } from "../layout/MailShell";
 import { RailButton } from "../layout/RailButton";
+import { ConnIndicator } from "./ConnIndicator";
 import { EXPAND_DELAY_MS, FolderTreeRows, ROLE_ICON, useFolderTree } from "./FolderTree";
 
 const unifiedIcon = (r: UnifiedRole): ReactNode =>
@@ -183,7 +184,8 @@ export function SidebarRail({
           <CalendarIcon />
         </RailButton>
       </nav>
-      <div className="border-t p-2">
+      <div className="flex flex-col items-center gap-0.5 border-t p-2">
+        <ConnIndicator accounts={accounts} compact />
         <RailButton label="Configuración" onClick={onOpenSettings}>
           <SettingsIcon />
         </RailButton>

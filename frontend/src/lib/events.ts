@@ -301,6 +301,13 @@ export function useMailEvents(queryClient: QueryClient): void {
 
     const offs = [
       ...onComposeDataEvents(queryClient),
+      Events.On("mail:conn-changed", () => {
+        void queryClient.invalidateQueries({ queryKey: ["conn-status"] });
+      }),
+      // Una cuenta nueva todavía no tiene estado en la lista que se muestra.
+      Events.On("mail:accounts-changed", () => {
+        void queryClient.invalidateQueries({ queryKey: ["conn-status"] });
+      }),
       Events.On("mail:folders-updated", (ev) => {
         const { accountId } = ev.data as { accountId: number };
         void queryClient.invalidateQueries({ queryKey: ["folders", accountId] });

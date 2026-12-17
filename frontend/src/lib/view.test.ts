@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Folder } from "../../bindings/postacontrol/core/model/models";
-import { defaultView, loadView, saveView, viewIsValid } from "./view";
+import { defaultView, loadView, mixesAccounts, saveView, viewIsValid } from "./view";
 
 function folder(p: Partial<Folder>): Folder {
   return {
@@ -8,6 +8,21 @@ function folder(p: Partial<Folder>): Folder {
     unread: 0, total: 0, selectable: true, position: 0, color: "", ...p,
   };
 }
+
+describe("mixesAccounts", () => {
+  const inFolder = { kind: "folder", folderId: 3 } as const;
+
+  it("una carpeta es de una sola cuenta, salvo al buscar en todo", () => {
+    expect(mixesAccounts(inFolder, null)).toBe(false);
+    expect(mixesAccounts(inFolder, { scope: "folder" })).toBe(false);
+    expect(mixesAccounts(inFolder, { scope: "all" })).toBe(true);
+  });
+
+  it("la vista unificada junta cuentas", () => {
+    expect(mixesAccounts({ kind: "unified", role: "inbox" }, null)).toBe(true);
+    expect(mixesAccounts({ kind: "unified", role: "inbox" }, { scope: "folder" })).toBe(true);
+  });
+});
 
 describe("viewIsValid", () => {
   const folders = [folder({ id: 3 })];

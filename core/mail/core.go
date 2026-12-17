@@ -153,6 +153,17 @@ type Core struct {
 	conns      map[*imapx.Conn]struct{}
 	wake       chan struct{}
 
+	// Estado de las conexiones (health.go). healthMu protege health;
+	// healthKick adelanta la medición. El resto se inyecta en los tests.
+	healthTick    time.Duration
+	healthEvery   time.Duration
+	healthSlow    time.Duration
+	healthTimeout time.Duration
+	probeDial     func(ctx context.Context, addr string) error
+	healthKick    chan struct{}
+	healthMu      sync.Mutex
+	health        map[int64]*connHealth
+
 	// Indexador (index.go). indexPause, indexIdle e indexBackoff se inyectan
 	// en los tests; indexHook es un gancho solo para tests: corre después de
 	// cada intento de bajar un cuerpo, con su resultado (nil = indexado).
@@ -216,7 +227,9 @@ func New(cfg Config) (*Core, error) {
 		dialWatch: imapx.DialWatch, watchDebounce: watchDebounce,
 		watchBackoff: slices.Clone(watchBackoff), watchers: map[int64]*watcher{},
 		indexPause: indexPause, indexIdle: indexIdle, indexBackoff: slices.Clone(indexBackoff),
-		netPoll: netPoll, localAddrs: systemAddrs, conns: map[*imapx.Conn]struct{}{}, wake: make(chan struct{})}, nil
+		netPoll: netPoll, localAddrs: systemAddrs, conns: map[*imapx.Conn]struct{}{}, wake: make(chan struct{}),
+		healthTick: healthTick, healthEvery: healthEvery, healthSlow: healthSlow, healthTimeout: healthTimeout,
+		probeDial: dialTCP, healthKick: make(chan struct{}, 1), health: map[int64]*connHealth{}}, nil
 }
 
 // Close cancela las sincronizaciones en curso, espera a que terminen, cierra
@@ -445,6 +458,7 @@ func (c *Core) useConn(ctx context.Context, accountID int64, attempts int, fn fu
 		if freshLogin {
 			c.clearAuthFailure(accountID)
 		}
+		c.connOK(accountID)
 		return nil
 	}
 	err = c.ctxOrUserError(ctx, err)
@@ -452,6 +466,9 @@ func (c *Core) useConn(ctx context.Context, accountID int64, attempts int, fn fu
 	if errors.As(err, &ue) && (ue.Code == "network" || ue.Code == "auth" || ue.Code == "tls") {
 		if ue.Code == "auth" {
 			c.noteAuthFailure(accountID)
+			c.connAuthFailed(accountID)
+		} else {
+			c.connDown(accountID)
 		}
 		c.emit(EventSyncError, map[string]any{"accountId": accountID, "message": ue.Msg})
 	}
