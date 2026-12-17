@@ -108,7 +108,7 @@ func TestProbe_ConfirmsOnlyOncePerOutage(t *testing.T) {
 func TestProbe_SlowAndBack(t *testing.T) {
 	c, imap, smtp, _ := newTestCore(t)
 	acc, _ := setupSynced(t, imap, smtp, c)
-	c.healthSlow = time.Nanosecond
+	c.healthSlow = 0 // cualquier demora cuenta como lenta
 	c.probeAccount(context.Background(), acc)
 	assert.Equal(t, model.ConnSlow, connStatus(t, c).State)
 
@@ -126,7 +126,8 @@ func TestProbe_SlowAndBack(t *testing.T) {
 func TestProbe_DropsUnresponsiveConn(t *testing.T) {
 	c, imap, smtp, _ := newTestCore(t)
 	acc, _ := setupSynced(t, imap, smtp, c)
-	c.healthTimeout = time.Nanosecond
+	imap.Mute(t)
+	c.healthTimeout = 200 * time.Millisecond
 	c.probeAccount(context.Background(), acc)
 	assert.Nil(t, poolConn(c, acc.ID))
 	assert.Equal(t, model.ConnOnline, connStatus(t, c).State)

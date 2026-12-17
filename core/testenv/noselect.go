@@ -3,6 +3,7 @@ package testenv
 import (
 	"slices"
 	"strings"
+	"testing"
 
 	"github.com/emersion/go-imap/v2"
 	"github.com/emersion/go-imap/v2/imapserver"
@@ -214,4 +215,26 @@ func (sess *session) Move(w *imapserver.MoveWriter, numSet imap.NumSet, dest str
 		hook(sess.selected)
 	}
 	return nil
+}
+
+// Mute hace que el servidor deje de contestar los comandos sin cortar las
+// conexiones, hasta que termine el test. Sigue aceptando conexiones nuevas.
+func (s *IMAP) Mute(t testing.TB) {
+	t.Helper()
+	muted := make(chan struct{})
+	s.simMu.Lock()
+	s.muted = muted
+	s.simMu.Unlock()
+	t.Cleanup(func() { close(muted) })
+}
+
+// Poll corre al final de cada comando, antes de contestarlo.
+func (sess *session) Poll(w *imapserver.UpdateWriter, allowExpunge bool) error {
+	sess.s.simMu.Lock()
+	muted := sess.s.muted
+	sess.s.simMu.Unlock()
+	if muted != nil {
+		<-muted
+	}
+	return sess.SessionIMAP4rev2.Poll(w, allowExpunge)
 }
