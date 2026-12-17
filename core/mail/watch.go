@@ -117,14 +117,29 @@ func (c *Core) watcherCount() int {
 // sincronización periódica).
 func (c *Core) watchAccount(ctx context.Context, accountID int64) {
 	step := 0
-	// backoff espera el escalón actual y avanza uno. Devuelve false si ctx se
-	// canceló mientras esperaba.
+	var wake <-chan struct{}
+	// backoff espera el escalón actual y avanza uno. Un cambio de red (ver
+	// StartNetworkWatch) corta la espera y vuelve al primer escalón: la red
+	// que estaba caída puede haber vuelto. Devuelve false si ctx se canceló
+	// mientras esperaba.
 	backoff := func() bool {
 		d := c.watchBackoff[step]
 		step = min(step+1, len(c.watchBackoff)-1)
-		return sleepCtx(ctx, d)
+		t := time.NewTimer(d)
+		defer t.Stop()
+		select {
+		case <-ctx.Done():
+			return false
+		case <-t.C:
+		case <-wake:
+			step = 0
+		}
+		return true
 	}
 	for ctx.Err() == nil {
+		// Se toma antes de conectar: un cambio de red durante el intento
+		// también corta la espera que le sigue.
+		wake = c.netWake()
 		// 1. Con la contraseña rechazada no se prueba de nuevo hasta que se
 		// levante la pausa (UpdatePassword, o que venza).
 		if c.authPaused(accountID) {
@@ -207,7 +222,12 @@ func (c *Core) dialWatchAccount(ctx context.Context, accountID int64, onChange f
 	if err != nil {
 		return nil, err
 	}
-	return c.dialWatch(ctx, acc.IMAP, user, password, c.cfg.TLS, onChange)
+	conn, err := c.dialWatch(ctx, acc.IMAP, user, password, c.cfg.TLS, onChange)
+	if err != nil {
+		return nil, err
+	}
+	c.trackConn(conn)
+	return conn, nil
 }
 
 // watchSession corre IdleWatch sobre la Entrada y sincroniza (por el pool)

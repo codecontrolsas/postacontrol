@@ -431,6 +431,10 @@ type script struct {
 	// dropOnCapability corta la conexión al recibir CAPABILITY (el saludo ya
 	// la anuncia, así que el cliente solo la pide después del LOGIN).
 	dropOnCapability bool
+	// hangOn, si no es vacío, es un comando al que el servidor nunca contesta
+	// (por ejemplo "EXAMINE"): la conexión sigue abierta, como cuando la red
+	// se cae a mitad de un comando.
+	hangOn string
 }
 
 func scriptedIMAPWith(t *testing.T, tlsc testenv.TLS, sc script) model.ServerSettings {
@@ -457,6 +461,8 @@ func scriptedIMAPWith(t *testing.T, tlsc testenv.TLS, sc script) model.ServerSet
 							return
 						}
 						_, _ = io.WriteString(conn, "* CAPABILITY IMAP4rev1\r\n")
+					case sc.hangOn != "" && strings.HasPrefix(cmd, sc.hangOn):
+						continue
 					case strings.HasPrefix(cmd, "LOGIN") && sc.login != "":
 						_, _ = io.WriteString(conn, tag+" "+sc.login+"\r\n")
 						continue
@@ -1079,4 +1085,97 @@ func TestFetchRaw_WholeMessageUnread(t *testing.T) {
 	fl, err := c.FetchFlags(uids)
 	require.NoError(t, err)
 	assert.NotContains(t, fl[uids[0]], imap.FlagSeen)
+}
+
+// Un comando que el servidor nunca contesta (la red se cayó con el pedido en
+// vuelo) no puede trabar la conexión para siempre: pasado stallTimeout sin
+// respuesta, la conexión se corta y el comando falla como error de red.
+func TestOps_UnansweredCommandIsNetworkError(t *testing.T) {
+	defer imapx.SetStallTimeout(200 * time.Millisecond)()
+	tlsc := testenv.NewTLS(t)
+	srv := scriptedIMAPWith(t, tlsc, script{hangOn: "EXAMINE"}) // Select abre en solo lectura
+	c, err := imapx.Dial(context.Background(), srv, user, pass, tlsc.Client)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = c.Abort() })
+
+	done := make(chan error, 1)
+	go func() {
+		_, err := c.Select("INBOX")
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		assert.ErrorIs(t, err, imapx.ErrNetwork)
+	case <-time.After(5 * time.Second):
+		t.Fatal("el SELECT sin respuesta quedó trabado")
+	}
+}
+
+// Lo mismo antes del LOGIN: un servidor que saluda pero nunca contesta al
+// STARTTLS no puede dejar a Dial esperando para siempre.
+func TestDial_UnansweredStartTLSIsNetworkError(t *testing.T) {
+	defer imapx.SetStallTimeout(200 * time.Millisecond)()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = ln.Close() })
+	go func() {
+		conn, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		_, _ = io.WriteString(conn, "* OK [CAPABILITY IMAP4rev1 STARTTLS] listo\r\n")
+		_, _ = io.Copy(io.Discard, conn) // hasta que el cliente corte
+	}()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		_, err := imapx.Dial(ctx, model.ServerSettings{
+			Host: "127.0.0.1", Port: ln.Addr().(*net.TCPAddr).Port, Security: model.SecuritySTARTTLS,
+		}, user, pass, nil)
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		assert.ErrorIs(t, err, imapx.ErrNetwork)
+	case <-time.After(5 * time.Second):
+		t.Fatal("el STARTTLS sin respuesta quedó trabado")
+	}
+}
+
+// Una sesión quieta (sin comandos en vuelo) no es una conexión trabada.
+func TestOps_QuietSessionSurvivesStallTimeout(t *testing.T) {
+	defer imapx.SetStallTimeout(100 * time.Millisecond)()
+	s, tlsc := setup(t)
+	c := dial(t, s, tlsc)
+	time.Sleep(400 * time.Millisecond)
+	require.NoError(t, c.Noop())
+}
+
+// Un IDLE ya aceptado por el servidor puede pasar mucho tiempo sin datos.
+func TestIdleWatch_LongIdleSurvivesStallTimeout(t *testing.T) {
+	defer imapx.SetStallTimeout(100 * time.Millisecond)()
+	s, tlsc := setup(t)
+	changed := make(chan struct{}, 8)
+	c := dialWatch(t, s, tlsc, func() {
+		select {
+		case changed <- struct{}{}:
+		default:
+		}
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- c.IdleWatch(ctx, "INBOX") }()
+	waitChange(t, s, changed) // el IDLE ya está activo
+	select {
+	case err := <-done:
+		t.Fatalf("el IDLE se cortó solo: %v", err)
+	case <-time.After(400 * time.Millisecond):
+	}
+	waitChange(t, s, changed) // y sigue avisando
+	cancel()
+	assert.ErrorIs(t, <-done, context.Canceled)
 }

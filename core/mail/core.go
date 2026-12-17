@@ -144,6 +144,15 @@ type Core struct {
 	watchers      map[int64]*watcher
 	watchLive     int
 
+	// Monitor de red (netwatch.go). netPoll y localAddrs se inyectan en los
+	// tests. connsMu protege conns (las conexiones IMAP vivas, del pool y de
+	// los vigías) y wake (se cierra en cada cambio de red).
+	netPoll    time.Duration
+	localAddrs func() (map[string]bool, error)
+	connsMu    sync.Mutex
+	conns      map[*imapx.Conn]struct{}
+	wake       chan struct{}
+
 	// Indexador (index.go). indexPause, indexIdle e indexBackoff se inyectan
 	// en los tests; indexHook es un gancho solo para tests: corre después de
 	// cada intento de bajar un cuerpo, con su resultado (nil = indexado).
@@ -206,7 +215,8 @@ func New(cfg Config) (*Core, error) {
 		folderLocks: map[int64]*sync.Mutex{}, epochs: map[int64]uint64{}, now: time.Now, authFailedAt: map[int64]time.Time{},
 		dialWatch: imapx.DialWatch, watchDebounce: watchDebounce,
 		watchBackoff: slices.Clone(watchBackoff), watchers: map[int64]*watcher{},
-		indexPause: indexPause, indexIdle: indexIdle, indexBackoff: slices.Clone(indexBackoff)}, nil
+		indexPause: indexPause, indexIdle: indexIdle, indexBackoff: slices.Clone(indexBackoff),
+		netPoll: netPoll, localAddrs: systemAddrs, conns: map[*imapx.Conn]struct{}{}, wake: make(chan struct{})}, nil
 }
 
 // Close cancela las sincronizaciones en curso, espera a que terminen, cierra
@@ -452,6 +462,11 @@ func (c *Core) useConn(ctx context.Context, accountID int64, attempts int, fn fu
 // queda inservible (error de red o cancelación), la descarta. dialed dice si
 // este intento hizo un LOGIN que el servidor aceptó.
 func (c *Core) runOnConn(ctx context.Context, pc *pooledConn, accountID int64, fn func(context.Context, *imapx.Conn) error) (dialed bool, err error) {
+	if pc.conn != nil && pc.conn.IsClosed() {
+		// Se cortó mientras estaba quieta (servidor, monitor de red o
+		// stallConn): no vale la pena gastar el intento en descubrirlo.
+		pc.conn = nil
+	}
 	if pc.conn == nil {
 		conn, err := c.dial(ctx, accountID)
 		if err != nil {
@@ -475,7 +490,12 @@ func (c *Core) dial(ctx context.Context, accountID int64) (*imapx.Conn, error) {
 	if err != nil {
 		return nil, err
 	}
-	return imapx.Dial(ctx, acc.IMAP, user, password, c.cfg.TLS)
+	conn, err := imapx.Dial(ctx, acc.IMAP, user, password, c.cfg.TLS)
+	if err != nil {
+		return nil, err
+	}
+	c.trackConn(conn)
+	return conn, nil
 }
 
 // credentials devuelve la cuenta, el usuario IMAP y la contraseña del

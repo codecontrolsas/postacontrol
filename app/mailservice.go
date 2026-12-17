@@ -84,6 +84,9 @@ func (s *MailService) ServiceStartup(ctx context.Context, _ application.ServiceO
 	s.core = core
 	core.StartBackgroundSync(ctx, syncEvery)
 	core.StartWatching(ctx)
+	// Si la red cambia (wifi que se reconecta, vuelta de una suspensión),
+	// corta las conexiones que quedaron colgadas y reconecta los vigías.
+	core.StartNetworkWatch(ctx)
 	core.StartIndexing(ctx)
 	// La copia es semanal; revisar cada pocas horas alcanza para no saltearla
 	// si la PC se usa poco.

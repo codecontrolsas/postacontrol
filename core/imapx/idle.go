@@ -55,7 +55,9 @@ func DialWatch(ctx context.Context, s model.ServerSettings, username, password s
 // arrancar IdleWatch y después de cada reconexión. Solo se admite un
 // IdleWatch a la vez por Conn.
 func (c *Conn) IdleWatch(ctx context.Context, mailbox string) error {
+	end := c.busy() // Caps puede mandar CAPABILITY y esperar la respuesta
 	caps := c.c.Caps()
+	end()
 	if caps == nil {
 		// Sin respuesta a CAPABILITY (conexión cortada o timeout): no se sabe
 		// si hay IDLE, y el vigía tiene que reconectar, no darse por vencido.
@@ -79,7 +81,11 @@ func (c *Conn) IdleWatch(ctx context.Context, mailbox string) error {
 		c.live.Store(true)
 		defer c.live.Store(false)
 	}
+	// Idle espera la continuación del servidor; ya aceptado, el silencio es
+	// lo esperable y no cuenta como comando en vuelo.
+	end = c.busy()
 	cmd, err := c.c.Idle()
+	end()
 	if err != nil {
 		return opErr("idle", err)
 	}

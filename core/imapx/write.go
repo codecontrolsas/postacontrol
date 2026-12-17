@@ -16,6 +16,7 @@ var ErrUnsupported = errors.New("imapx: el servidor no lo soporta")
 // StoreFlags agrega o quita flags en lote (STORE +FLAGS.SILENT / -FLAGS.SILENT).
 // Requiere SelectRW.
 func (c *Conn) StoreFlags(uids []uint32, add bool, flags ...imap.Flag) error {
+	defer c.busy()()
 	if !c.rw {
 		return ErrReadOnly
 	}
@@ -35,6 +36,7 @@ func (c *Conn) StoreFlags(uids []uint32, add bool, flags ...imap.Flag) error {
 
 // AddFlags agrega flags a un mensaje (STORE +FLAGS). Requiere SelectRW.
 func (c *Conn) AddFlags(uid uint32, flags ...imap.Flag) error {
+	defer c.busy()()
 	return c.StoreFlags([]uint32{uid}, true, flags...)
 }
 
@@ -45,6 +47,7 @@ func (c *Conn) AddFlags(uid uint32, flags ...imap.Flag) error {
 // ninguna de las dos devuelve ErrUnsupported sin mandar nada: nunca se usa un
 // EXPUNGE sin UID. Requiere SelectRW.
 func (c *Conn) Move(uids []uint32, dest string) error {
+	defer c.busy()()
 	_, err := c.MoveUIDs(uids, dest)
 	return err
 }
@@ -59,6 +62,7 @@ type MoveResult struct {
 
 // MoveUIDs es Move pero además devuelve los UID que quedaron en el destino.
 func (c *Conn) MoveUIDs(uids []uint32, dest string) (MoveResult, error) {
+	defer c.busy()()
 	if !c.rw {
 		return MoveResult{}, ErrReadOnly
 	}
@@ -120,6 +124,7 @@ func fromUIDSet(s imap.UIDSet) []uint32 {
 // UIDPLUS o IMAP4rev2. Si el UID EXPUNGE falla después del STORE, los mensajes
 // quedan marcados \Deleted. Requiere SelectRW.
 func (c *Conn) ExpungeUIDs(uids []uint32) error {
+	defer c.busy()()
 	if !c.rw {
 		return ErrReadOnly
 	}
@@ -140,6 +145,7 @@ func (c *Conn) ExpungeUIDs(uids []uint32) error {
 
 // Append sube un mensaje crudo (RFC 5322, con CRLF) a un buzón.
 func (c *Conn) Append(mailbox string, raw []byte, flags ...imap.Flag) error {
+	defer c.busy()()
 	cmd := c.c.Append(mailbox, int64(len(raw)), &imap.AppendOptions{Flags: flags})
 	if _, err := cmd.Write(raw); err != nil {
 		_ = cmd.Close()
@@ -157,6 +163,7 @@ func (c *Conn) Append(mailbox string, raw []byte, flags ...imap.Flag) error {
 // Noop manda NOOP. Sirve para comprobar que la sesión sigue viva antes de un
 // comando que no se puede reintentar.
 func (c *Conn) Noop() error {
+	defer c.busy()()
 	if err := c.c.Noop().Wait(); err != nil {
 		return opErr("NOOP", err)
 	}
