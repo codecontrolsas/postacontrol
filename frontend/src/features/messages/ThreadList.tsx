@@ -18,8 +18,6 @@ type Props = {
   unreadOnly: boolean;
   // La carpeta se está sincronizando (para el aviso con la lista vacía).
   syncing: boolean;
-  // Color de la cuenta de la carpeta.
-  color?: string;
   selected: string | null;
   onSelect: (root: string) => void;
   // Conversaciones marcadas para actuar sobre varias.
@@ -39,7 +37,6 @@ type Props = {
 // lugar del remitente y un contador si tiene más de un mensaje.
 function ThreadRow({
   thread: t,
-  color,
   selected,
   onSelect,
   marked,
@@ -51,7 +48,6 @@ function ThreadRow({
   onUnread,
 }: {
   thread: ThreadSummary;
-  color?: string;
   selected: boolean;
   onSelect: (root: string, mods: ClickMods) => void;
   marked: boolean;
@@ -114,11 +110,6 @@ function ThreadRow({
         {compact ? (
           <>
             <span
-              className="size-2 shrink-0 rounded-full"
-              style={{ backgroundColor: color }}
-              aria-hidden
-            />
-            <span
               className={cn(
                 "w-[28%] shrink-0 truncate text-sm",
                 unread
@@ -165,11 +156,6 @@ function ThreadRow({
           <>
             <span className="flex items-center gap-2">
               <span
-                className="size-2 shrink-0 rounded-full"
-                style={{ backgroundColor: color }}
-                aria-hidden
-              />
-              <span
                 className={cn(
                   "min-w-0 flex-1 truncate text-sm",
                   unread
@@ -203,7 +189,7 @@ function ThreadRow({
                 />
               )}
             </span>
-            <span className="flex items-center gap-1.5 pl-4">
+            <span className="flex items-center gap-1.5">
               <span
                 className={cn(
                   "min-w-0 truncate text-sm",
@@ -214,7 +200,7 @@ function ThreadRow({
               </span>
               <LabelChips ids={t.labels} max={3} />
             </span>
-            <span className="truncate pl-4 text-xs text-muted-foreground">
+            <span className="truncate text-xs text-muted-foreground">
               {m.snippet}
             </span>
           </>
@@ -229,7 +215,6 @@ export function ThreadList({
   folderId,
   unreadOnly,
   syncing,
-  color,
   selected,
   onSelect,
   marked,
@@ -271,7 +256,6 @@ export function ThreadList({
           <ThreadRow
             key={t.threadRoot}
             thread={t}
-            color={color}
             selected={selected === t.threadRoot}
             onSelect={marking.select}
             marked={marked.keys.includes(t.threadRoot)}

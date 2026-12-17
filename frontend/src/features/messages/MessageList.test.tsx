@@ -160,6 +160,13 @@ describe("MessageList", () => {
     });
   });
 
+  it("en una carpeta no muestra el color de la cuenta", async () => {
+    vi.mocked(svc.ListMessages).mockResolvedValueOnce([summary(1, 7)]);
+    renderList({ kind: "folder", folderId: 3 });
+    const row = await screen.findByRole("button", { name: /Asunto 1/ });
+    expect(row.querySelector('[style*="background-color"]')).toBeNull();
+  });
+
   it("la estrella destaca sin abrir el mensaje", async () => {
     vi.mocked(svc.ListUnified).mockResolvedValueOnce([summary(1, 7)]);
     const selectMessage = vi.fn();

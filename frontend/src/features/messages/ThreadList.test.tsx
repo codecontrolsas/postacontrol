@@ -69,7 +69,6 @@ describe("ThreadList", () => {
           folderId={3}
           unreadOnly={false}
           syncing={false}
-          color="#f00"
           selected={null}
           onSelect={selectThread}
           marked={NO_MARKS}

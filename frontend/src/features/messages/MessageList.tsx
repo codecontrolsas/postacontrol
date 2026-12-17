@@ -26,7 +26,7 @@ import {
 } from "@/lib/queries";
 import { saveSettings } from "@/lib/settings";
 import { cn } from "@/lib/utils";
-import { UNIFIED_LABEL } from "@/lib/view";
+import { mixesAccounts, UNIFIED_LABEL } from "@/lib/view";
 import { EmptyTrashDialog } from "../folders/FolderDialogs";
 import { LabelFilter } from "../labels/LabelFilter";
 import type { ShellState } from "../layout/MailShell";
@@ -114,7 +114,9 @@ export function MessageList({
   const syncing =
     progress != null && folderId != null && progress.folderId === folderId;
   const colorOf = (accountId: number) =>
-    accounts.find((a) => a.id === accountId)?.color;
+    mixesAccounts(view, search)
+      ? accounts.find((a) => a.id === accountId)?.color
+      : undefined;
   const markCount =
     threaded && search == null
       ? state.markedThreads.keys.length
@@ -313,7 +315,6 @@ export function MessageList({
           folderId={folderId}
           unreadOnly={unreadOnly}
           syncing={folderSyncing}
-          color={folder ? colorOf(folder.accountId) : undefined}
           selected={state.threadRoot}
           onSelect={state.selectThread}
           marked={state.markedThreads}

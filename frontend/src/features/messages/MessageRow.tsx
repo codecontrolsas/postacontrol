@@ -15,6 +15,7 @@ import type { ClickMods } from "./useMarking";
 
 type Props = {
   message: MessageSummary;
+  // Color de la cuenta; sin él (todos son de la misma) no se dibuja el punto.
   color?: string;
   selected: boolean;
   // Clic en la fila, con las teclas que tenía apretadas.
@@ -108,11 +109,13 @@ export function MessageRow({
       >
         {compact ? (
           <>
-            <span
-              className="size-2 shrink-0 rounded-full"
-              style={{ backgroundColor: color }}
-              aria-hidden
-            />
+            {color && (
+              <span
+                className="size-2 shrink-0 rounded-full"
+                style={{ backgroundColor: color }}
+                aria-hidden
+              />
+            )}
             <span
               className={cn(
                 "w-[28%] shrink-0 truncate text-sm",
@@ -154,11 +157,13 @@ export function MessageRow({
         ) : (
           <>
             <span className="flex items-center gap-2">
-              <span
-                className="size-2 shrink-0 rounded-full"
-                style={{ backgroundColor: color }}
-                aria-hidden
-              />
+              {color && (
+                <span
+                  className="size-2 shrink-0 rounded-full"
+                  style={{ backgroundColor: color }}
+                  aria-hidden
+                />
+              )}
               <span
                 className={cn(
                   "min-w-0 flex-1 truncate text-sm",
@@ -180,7 +185,7 @@ export function MessageRow({
               </span>
               <span className="size-6 shrink-0" aria-hidden />
             </span>
-            <span className="flex items-center gap-1.5 pl-4">
+            <span className={cn("flex items-center gap-1.5", color && "pl-4")}>
               <span
                 className={cn(
                   "min-w-0 truncate text-sm",
@@ -191,12 +196,12 @@ export function MessageRow({
               </span>
               <LabelChips ids={m.labels} max={3} />
             </span>
-            <span className="truncate pl-4 text-xs text-muted-foreground">
+            <span className={cn("truncate text-xs text-muted-foreground", color && "pl-4")}>
               {m.snippet}
             </span>
             {folderLabel && (
               <span
-                className="truncate pl-4 text-xs text-muted-foreground/80"
+                className={cn("truncate text-xs text-muted-foreground/80", color && "pl-4")}
                 data-testid="folder-label"
               >
                 {folderLabel}

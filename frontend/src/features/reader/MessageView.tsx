@@ -13,6 +13,7 @@ import { syncFolder, syncUnified } from "@/lib/events";
 import { isSnoozeFolder } from "@/lib/folders";
 import { fullDate, initials } from "@/lib/format";
 import { useAllFolders, useContactForEmail, useFolders, useLabels, useMessage } from "@/lib/queries";
+import { mixesAccounts } from "@/lib/view";
 import { applyLabel } from "../labels/applyLabel";
 import { useComposer } from "../compose/ComposerContext";
 import type { ShellState } from "../layout/MailShell";
@@ -115,6 +116,7 @@ function MessageLabels({ message }: { message: MessageDetail }) {
 function Body({
   message,
   account,
+  showAccountColor,
   onCompose,
   selectMessage,
   openContact,
@@ -123,6 +125,8 @@ function Body({
   message: MessageDetail;
   // Puede faltar si la cuenta se quitó mientras el correo estaba abierto.
   account: Account | undefined;
+  // Solo donde se mezclan cuentas (ver mixesAccounts).
+  showAccountColor: boolean;
   onCompose?: Props["onCompose"];
   selectMessage: (id: number | null) => void;
   openContact: (id: number) => void;
@@ -202,11 +206,13 @@ function Body({
               <p className="truncate text-xs text-muted-foreground">
                 {account && (
                   <>
-                    <span
-                      className="mr-1.5 inline-block size-2 rounded-full align-middle"
-                      style={{ backgroundColor: account.color }}
-                      aria-hidden
-                    />
+                    {showAccountColor && (
+                      <span
+                        className="mr-1.5 inline-block size-2 rounded-full align-middle"
+                        style={{ backgroundColor: account.color }}
+                        aria-hidden
+                      />
+                    )}
                     {account.email} ·{" "}
                   </>
                 )}
@@ -314,6 +320,7 @@ export function MessageView({
       key={message.data.id}
       message={message.data}
       account={accounts.find((a) => a.id === message.data.accountId)}
+      showAccountColor={mixesAccounts(state.view, state.search)}
       onCompose={onCompose}
       selectMessage={selectMessage}
       openContact={state.openContact}
