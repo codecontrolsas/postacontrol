@@ -12,6 +12,7 @@ import (
 // cuerpo, lo resuelve el servidor). Devuelve los UID en orden ascendente. Quien
 // llama hace antes el Select (EXAMINE).
 func (c *Conn) SearchText(words ...string) ([]uint32, error) {
+	defer c.busy()()
 	return c.Search(SearchFilter{Text: words})
 }
 
@@ -26,6 +27,7 @@ type SearchFilter struct {
 // Search busca en la carpeta ya abierta (UID SEARCH). Devuelve los UID en
 // orden ascendente.
 func (c *Conn) Search(f SearchFilter) ([]uint32, error) {
+	defer c.busy()()
 	crit := &imap.SearchCriteria{Text: f.Text, Since: f.Since, Before: f.Before}
 	for _, h := range []struct {
 		key  string
@@ -59,6 +61,7 @@ func (c *Conn) Search(f SearchFilter) ([]uint32, error) {
 // orden ascendente. Con value vacío el servidor devolvería todos los que
 // tienen el encabezado, así que no busca y devuelve una lista vacía.
 func (c *Conn) SearchHeader(name, value string) ([]uint32, error) {
+	defer c.busy()()
 	if value == "" {
 		return []uint32{}, nil
 	}
@@ -80,6 +83,7 @@ func (c *Conn) SearchHeader(name, value string) ([]uint32, error) {
 // keyword kw (UID SEARCH KEYWORD kw). Devuelve los UID en orden ascendente.
 // Quien llama hace antes el Select.
 func (c *Conn) SearchKeyword(kw string) ([]uint32, error) {
+	defer c.busy()()
 	crit := &imap.SearchCriteria{Flag: []imap.Flag{imap.Flag(kw)}}
 	data, err := c.c.UIDSearch(crit, nil).Wait()
 	if err != nil {

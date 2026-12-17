@@ -461,13 +461,13 @@ func TestWithConnNoRetry_DoesNotRetry(t *testing.T) {
 	c, imap, smtp, n := newTestCore(t)
 	acc, _ := setupSynced(t, imap, smtp, c)
 
-	// La conexión del pool queda muerta aunque el servidor vuelva enseguida.
-	imap.Close()
-	imap.Restart(t)
-
+	// La conexión se corta en medio de la operación (una conexión que ya se
+	// sabía cerrada se reemplaza antes de llamar a fn, así que no sirve para
+	// probar esto).
 	calls := 0
 	err := c.withConnNoRetry(context.Background(), acc.ID, func(_ context.Context, conn *imapx.Conn) error {
 		calls++
+		_ = conn.Abort()
 		_, err := conn.Select("INBOX")
 		return err
 	})

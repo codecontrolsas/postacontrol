@@ -24,6 +24,7 @@ type RemoteFolder struct {
 // ListFolders hace LIST "" "*" y, de cada carpeta seleccionable, STATUS
 // (MESSAGES UNSEEN). Cada rol queda en una sola carpeta (ver UniqueRoles).
 func (c *Conn) ListFolders() ([]RemoteFolder, error) {
+	defer c.busy()()
 	var opts *imap.ListOptions
 	caps := c.c.Caps()
 	if caps.Has(imap.CapSpecialUse) && caps.Has(imap.CapListExtended) {
@@ -141,6 +142,7 @@ func (c *Conn) Select(name string) (SelectInfo, error) { return c.selectMailbox(
 func (c *Conn) SelectRW(name string) (SelectInfo, error) { return c.selectMailbox(name, false) }
 
 func (c *Conn) selectMailbox(name string, readOnly bool) (SelectInfo, error) {
+	defer c.busy()()
 	d, err := c.c.Select(name, &imap.SelectOptions{ReadOnly: readOnly}).Wait()
 	if err != nil {
 		c.rw = false
@@ -226,6 +228,7 @@ func specialUseRole(attrs []imap.MailboxAttr) model.FolderRole {
 // CreateMailbox crea un buzón (CREATE). El nombre ya viene completo, con el
 // prefijo y el delimitador de la cuenta.
 func (c *Conn) CreateMailbox(name string) error {
+	defer c.busy()()
 	if err := c.c.Create(name, nil).Wait(); err != nil {
 		return opErr(fmt.Sprintf("CREATE %q", name), err)
 	}
@@ -235,6 +238,7 @@ func (c *Conn) CreateMailbox(name string) error {
 // RenameMailbox renombra un buzón (RENAME). El servidor renombra también las
 // inferiores.
 func (c *Conn) RenameMailbox(oldName, newName string) error {
+	defer c.busy()()
 	if err := c.c.Rename(oldName, newName, nil).Wait(); err != nil {
 		return opErr(fmt.Sprintf("RENAME %q", oldName), err)
 	}
@@ -243,6 +247,7 @@ func (c *Conn) RenameMailbox(oldName, newName string) error {
 
 // DeleteMailbox borra un buzón (DELETE).
 func (c *Conn) DeleteMailbox(name string) error {
+	defer c.busy()()
 	if err := c.c.Delete(name).Wait(); err != nil {
 		return opErr(fmt.Sprintf("DELETE %q", name), err)
 	}
@@ -251,6 +256,7 @@ func (c *Conn) DeleteMailbox(name string) error {
 
 // Subscribe suscribe el buzón (SUBSCRIBE).
 func (c *Conn) Subscribe(name string) error {
+	defer c.busy()()
 	if err := c.c.Subscribe(name).Wait(); err != nil {
 		return opErr(fmt.Sprintf("SUBSCRIBE %q", name), err)
 	}
@@ -259,6 +265,7 @@ func (c *Conn) Subscribe(name string) error {
 
 // Unsubscribe quita la suscripción del buzón (UNSUBSCRIBE).
 func (c *Conn) Unsubscribe(name string) error {
+	defer c.busy()()
 	if err := c.c.Unsubscribe(name).Wait(); err != nil {
 		return opErr(fmt.Sprintf("UNSUBSCRIBE %q", name), err)
 	}
@@ -269,6 +276,7 @@ func (c *Conn) Unsubscribe(name string) error {
 // (NAMESPACE), por ejemplo "INBOX." en Dovecot. Sin la capacidad, o si el
 // servidor no informa ninguno, devuelve "" sin mandar nada.
 func (c *Conn) PersonalPrefix() (string, error) {
+	defer c.busy()()
 	caps := c.c.Caps()
 	if !caps.Has(imap.CapNamespace) && !caps.Has(imap.CapIMAP4rev2) {
 		return "", nil
@@ -292,6 +300,7 @@ var ErrNoMessageCount = errors.New("el servidor no informó MESSAGES")
 // (ErrNoMessageCount) y no 0: con esto se decide si una carpeta quedó vacía
 // para borrarla.
 func (c *Conn) MailboxTotal(name string) (int, error) {
+	defer c.busy()()
 	st, err := c.c.Status(name, &imap.StatusOptions{NumMessages: true}).Wait()
 	if err != nil {
 		return 0, opErr(fmt.Sprintf("STATUS %q", name), err)
@@ -305,6 +314,7 @@ func (c *Conn) MailboxTotal(name string) (int, error) {
 // ListUnder lista los buzones que cuelgan de name (LIST "" "name<delim>*"), sin
 // STATUS y sin incluir a name. Los contadores quedan en cero.
 func (c *Conn) ListUnder(name, delim string) ([]RemoteFolder, error) {
+	defer c.busy()()
 	items, err := c.c.List("", name+delim+"*", nil).Collect()
 	if err != nil {
 		return nil, opErr(fmt.Sprintf("LIST %q", name), err)
@@ -327,6 +337,7 @@ func (c *Conn) ListUnder(name, delim string) ([]RemoteFolder, error) {
 // Lookup busca un buzón por su nombre exacto (LIST "" name), sin STATUS. ok es
 // false si el servidor no lo lista.
 func (c *Conn) Lookup(name string) (f RemoteFolder, ok bool, err error) {
+	defer c.busy()()
 	items, err := c.c.List("", name, nil).Collect()
 	if err != nil {
 		return RemoteFolder{}, false, opErr(fmt.Sprintf("LIST %q", name), err)

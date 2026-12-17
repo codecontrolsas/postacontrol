@@ -29,6 +29,7 @@ type RemoteHeader struct {
 // AllUIDs devuelve los UID de la carpeta seleccionada (UID SEARCH ALL), en
 // orden ascendente.
 func (c *Conn) AllUIDs() ([]uint32, error) {
+	defer c.busy()()
 	data, err := c.c.UIDSearch(&imap.SearchCriteria{}, nil).Wait()
 	if err != nil {
 		return nil, opErr("UID SEARCH", err)
@@ -46,6 +47,7 @@ func (c *Conn) AllUIDs() ([]uint32, error) {
 // FetchHeaders pide UID, FLAGS, ENVELOPE, INTERNALDATE, RFC822.SIZE,
 // BODYSTRUCTURE y la cabecera References de cada UID.
 func (c *Conn) FetchHeaders(uids []uint32) ([]RemoteHeader, error) {
+	defer c.busy()()
 	if len(uids) == 0 {
 		return []RemoteHeader{}, nil
 	}
@@ -114,6 +116,7 @@ func hasAttachments(bs imap.BodyStructure) bool {
 
 // FetchFlags devuelve los flags actuales de cada UID.
 func (c *Conn) FetchFlags(uids []uint32) (map[uint32][]imap.Flag, error) {
+	defer c.busy()()
 	out := make(map[uint32][]imap.Flag, len(uids))
 	if len(uids) == 0 {
 		return out, nil
@@ -130,6 +133,7 @@ func (c *Conn) FetchFlags(uids []uint32) (map[uint32][]imap.Flag, error) {
 
 // FetchStructure devuelve la BODYSTRUCTURE del mensaje.
 func (c *Conn) FetchStructure(uid uint32) (imap.BodyStructure, error) {
+	defer c.busy()()
 	msgs, err := c.c.Fetch(toUIDs([]uint32{uid}), &imap.FetchOptions{
 		UID: true, BodyStructure: &imap.FetchItemBodyStructure{Extended: true},
 	}).Collect()
@@ -146,6 +150,7 @@ func (c *Conn) FetchStructure(uid uint32) (imap.BodyStructure, error) {
 // sin marcar el mensaje como leído. Con part vacío baja HEADER y TEXT del
 // mensaje completo.
 func (c *Conn) FetchPart(uid uint32, part []int) (mimeHeader []byte, body []byte, err error) {
+	defer c.busy()()
 	hdrSpec, bodySpec := imap.PartSpecifierMIME, imap.PartSpecifierNone
 	if len(part) == 0 {
 		hdrSpec, bodySpec = imap.PartSpecifierHeader, imap.PartSpecifierText
@@ -183,6 +188,7 @@ func (c *Conn) FetchPart(uid uint32, part []int) (mimeHeader []byte, body []byte
 // (BODY.PEEK[HEADER.FIELDS (...)]). Devuelve el bloque de encabezados tal
 // como viene, vacío si el mensaje no tiene ninguno.
 func (c *Conn) FetchHeaderFields(uid uint32, fields ...string) ([]byte, error) {
+	defer c.busy()()
 	sec := &imap.FetchItemBodySection{Specifier: imap.PartSpecifierHeader, HeaderFields: fields, Peek: true}
 	msgs, err := c.c.Fetch(toUIDs([]uint32{uid}), &imap.FetchOptions{
 		UID: true, BodySection: []*imap.FetchItemBodySection{sec},
@@ -204,6 +210,7 @@ func (c *Conn) FetchHeaderFields(uid uint32, fields ...string) ([]byte, error) {
 // FetchRaw baja el mensaje entero, tal como está en el servidor, sin marcarlo
 // leído (BODY.PEEK[]).
 func (c *Conn) FetchRaw(uid uint32) ([]byte, error) {
+	defer c.busy()()
 	sec := &imap.FetchItemBodySection{Peek: true}
 	msgs, err := c.c.Fetch(toUIDs([]uint32{uid}), &imap.FetchOptions{
 		UID: true, BodySection: []*imap.FetchItemBodySection{sec},
