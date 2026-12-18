@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   check:
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.CI_RUNNER || 'vps-trabajo' }}
     steps:
       - uses: actions/checkout@v7
 
@@ -24,8 +24,10 @@ jobs:
       - name: task check
         run: task check
 
-  # Los tests de Go en Windows: rutas, permisos y renombres de archivos se
-  # comportan distinto que en Linux. El frontend ya se verifica en check.
+  # Queda en el runner Windows de GitHub: el runner propio es Linux y estos tests
+  # necesitan Windows de verdad (rutas, permisos y renombres de archivos se
+  # comportan distinto que en Linux). El repo es público, así que no gasta minutos.
+  # El frontend ya se verifica en check.
   windows:
     runs-on: windows-2025
     env:
