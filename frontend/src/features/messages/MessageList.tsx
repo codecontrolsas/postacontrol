@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Trash2Icon } from "lucide-react";
+import { Loader2Icon, Trash2Icon } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import type { Account } from "../../../bindings/postacontrol/core/model/models";
@@ -32,6 +32,7 @@ import { LabelFilter } from "../labels/LabelFilter";
 import type { ShellState } from "../layout/MailShell";
 import { SearchBox } from "../search/SearchBox";
 import { SearchResults } from "../search/SearchResults";
+import { ListSkeleton } from "./ListSkeleton";
 import { MessageRow } from "./MessageRow";
 import { useFlatRowMenu } from "./useFlatRowMenu";
 import { SelectionBar, type BulkResult } from "./SelectionBar";
@@ -347,6 +348,7 @@ export function MessageList({
               {errorMessage(list.error)}
             </p>
           )}
+          {list.isLoading && <ListSkeleton />}
           {!list.isPending && !list.isError && items.length === 0 && (
             <p
               className="p-6 text-center text-sm text-muted-foreground"
@@ -386,7 +388,8 @@ export function MessageList({
                 onClick={() => void list.fetchNextPage()}
                 disabled={list.isFetchingNextPage}
               >
-                Cargar más
+                {list.isFetchingNextPage && <Loader2Icon className="animate-spin" />}
+                {list.isFetchingNextPage ? "Cargando…" : "Cargar más"}
               </Button>
             </div>
           )}

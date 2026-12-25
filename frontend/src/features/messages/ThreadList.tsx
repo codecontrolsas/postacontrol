@@ -1,4 +1,4 @@
-import { PaperclipIcon, StarIcon } from "lucide-react";
+import { Loader2Icon, PaperclipIcon, StarIcon } from "lucide-react";
 import type { ThreadSummary } from "../../../bindings/postacontrol/core/model/models";
 import { Button } from "@/components/ui/button";
 import { threadLabelTargets, threadTargets, type Target } from "@/lib/bulk";
@@ -10,6 +10,7 @@ import type { Marks } from "@/lib/selection";
 import { useReadingPane } from "@/lib/settings";
 import { cn } from "@/lib/utils";
 import { LabelChips, LabelLine } from "../labels/LabelStripe";
+import { ListSkeleton } from "./ListSkeleton";
 import { RowContextMenu } from "./RowContextMenu";
 import { useMarking, type ClickMods } from "./useMarking";
 
@@ -243,6 +244,7 @@ export function ThreadList({
           {errorMessage(threads.error)}
         </p>
       )}
+      {threads.isLoading && <ListSkeleton />}
       {!threads.isPending && !threads.isError && items.length === 0 && (
         <p
           className="p-6 text-center text-sm text-muted-foreground"
@@ -279,7 +281,8 @@ export function ThreadList({
             onClick={() => void threads.fetchNextPage()}
             disabled={threads.isFetchingNextPage}
           >
-            Cargar más
+            {threads.isFetchingNextPage && <Loader2Icon className="animate-spin" />}
+            {threads.isFetchingNextPage ? "Cargando…" : "Cargar más"}
           </Button>
         </div>
       )}
