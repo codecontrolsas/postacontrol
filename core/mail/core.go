@@ -71,9 +71,13 @@ type Core struct {
 	closeOnce sync.Once
 	closeErr  error
 
-	// afterServerSeen es un gancho solo para tests: corre después de que el
-	// servidor aceptó \Seen y antes de actualizar la caché.
-	afterServerSeen func()
+	// pendingSeen son los correos ya leídos en la caché cuyo \Seen todavía no
+	// llegó al servidor: carpeta → UID → id del mensaje (ver seen.go). La
+	// protege seenMu. beforePushSeen es un gancho solo para tests: corre en la
+	// goroutine que va a escribir en el servidor, antes de tomar la conexión.
+	seenMu         sync.Mutex
+	pendingSeen    map[int64]map[uint32]int64
+	beforePushSeen func()
 	// beforeFetchBody es un gancho solo para tests: fetchBody lo llama con la
 	// conexión y el UID después de abrir la carpeta y antes de pedir el
 	// mensaje (por ejemplo, para cortar la conexión con un UID dado).
@@ -222,7 +226,8 @@ func New(cfg Config) (*Core, error) {
 	_ = st.PruneStagedAttachments(context.Background(), time.Now().Add(-24*time.Hour))
 	ctx, cancel := context.WithCancel(context.Background())
 	return &Core{cfg: cfg, store: st, dataDir: filepath.Dir(cfg.DBPath), ctx: ctx, cancel: cancel,
-		pool: map[int64]*pooledConn{}, syncLocks: map[int64]*sync.Mutex{}, draftLocks: map[int64]*sync.Mutex{},
+		pendingSeen: map[int64]map[uint32]int64{},
+		pool:        map[int64]*pooledConn{}, syncLocks: map[int64]*sync.Mutex{}, draftLocks: map[int64]*sync.Mutex{},
 		folderLocks: map[int64]*sync.Mutex{}, epochs: map[int64]uint64{}, now: time.Now, authFailedAt: map[int64]time.Time{},
 		dialWatch: imapx.DialWatch, watchDebounce: watchDebounce,
 		watchBackoff: slices.Clone(watchBackoff), watchers: map[int64]*watcher{},

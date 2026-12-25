@@ -247,6 +247,34 @@ func TestFetchPart_TextAndAttachment(t *testing.T) {
 	assert.Contains(t, string(body), "texto del cuerpo")
 }
 
+func TestFetchParts_SeveralInOneFetch(t *testing.T) {
+	pdf := []byte("%PDF-1.4 binario")
+	s, tlsc := setup(t)
+	s.Deliver(t, "INBOX", multipartWithPDF(pdf))
+	c := dial(t, s, tlsc)
+	_, err := c.Select("INBOX")
+	require.NoError(t, err)
+	uids, err := c.AllUIDs()
+	require.NoError(t, err)
+
+	// En el orden pedido, no en el del mensaje.
+	ps, err := c.FetchParts(uids[0], [][]int{{2}, {1}})
+	require.NoError(t, err)
+	require.Len(t, ps, 2)
+	assert.Contains(t, string(ps[0].Header), "application/pdf")
+	got, err := base64.StdEncoding.DecodeString(string(ps[0].Body))
+	require.NoError(t, err)
+	assert.Equal(t, pdf, got)
+	assert.Contains(t, string(ps[1].Header), "text/plain")
+	assert.Contains(t, string(ps[1].Body), "texto del cuerpo")
+
+	none, err := c.FetchParts(uids[0], nil)
+	require.NoError(t, err)
+	assert.Empty(t, none)
+	_, err = c.FetchParts(uids[0]+100, [][]int{{1}})
+	assert.ErrorIs(t, err, imapx.ErrNoMessage)
+}
+
 func TestAddFlagsAndAppend(t *testing.T) {
 	s, tlsc := setup(t)
 	s.Deliver(t, "INBOX", plainMsg("uno", ""))

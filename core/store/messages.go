@@ -208,6 +208,33 @@ func (s *Store) SetFlags(ctx context.Context, folderID int64, uid uint32, seen, 
 	return err
 }
 
+// SetSeen cambia solo el leído de un mensaje y ajusta en la misma transacción
+// el contador de no leídos de su carpeta. Si ya estaba así, o el mensaje no
+// está, no toca nada y devuelve false.
+func (s *Store) SetSeen(ctx context.Context, id int64, seen bool) (bool, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	res, err := tx.ExecContext(ctx, `UPDATE messages SET seen = ? WHERE id = ? AND seen <> ?`, b2i(seen), id, b2i(seen))
+	if err != nil {
+		return false, err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return false, nil
+	}
+	delta := 1
+	if seen {
+		delta = -1
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE folders SET unread = MAX(0, unread + ?)
+ WHERE id = (SELECT folder_id FROM messages WHERE id = ?)`, delta, id); err != nil {
+		return false, err
+	}
+	return true, tx.Commit()
+}
+
 const summaryCols = `m.id, f.account_id, m.folder_id, m.uid, m.from_name, m.from_email, m.subject, m.snippet,
  m.date, m.seen, m.flagged, m.answered, m.has_attachments,
  (SELECT group_concat(l.position || ':' || l.id) FROM message_labels ml JOIN labels l ON l.id = ml.label_id

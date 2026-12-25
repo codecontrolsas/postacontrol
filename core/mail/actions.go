@@ -67,6 +67,10 @@ func (c *Core) setFlag(ctx context.Context, ids []int64, on bool, flag goimap.Fl
 		for i, r := range rs {
 			uids[i] = r.UID
 		}
+		if flag == goimap.FlagSeen {
+			// Lo que se pide ahora le gana al leído pendiente de abrir el correo.
+			c.dropPendingSeen(folderID, uids...)
+		}
 		// Escribir el mismo flag dos veces es idempotente: alcanza con withConn.
 		err = c.withConn(ctx, accountID, func(_ context.Context, conn *imapx.Conn) error {
 			if err := selectChecked(conn, f, last, true); err != nil {
@@ -445,6 +449,10 @@ func (c *Core) applyMove(ctx context.Context, accountID int64, b moveBatch) (ima
 		}
 		if b.dest == nil {
 			return conn.ExpungeUIDs(uids)
+		}
+		// Si el servidor rechaza el \Seen, el correo se mueve igual.
+		if err := c.flushSeen(conn, b.src.ID); errors.Is(err, imapx.ErrNetwork) {
+			return err
 		}
 		var err error
 		res, err = conn.MoveUIDs(uids, b.dest.Name)

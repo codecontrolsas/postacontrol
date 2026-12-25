@@ -77,11 +77,22 @@ func (c *Core) refreshFoldersLocked(ctx context.Context, accountID int64) (int64
 // refreshFoldersEpoch es refreshFolders para quien ya tiene el lock de la
 // lista de carpetas de la cuenta.
 func (c *Core) refreshFoldersEpoch(ctx context.Context, accountID int64, epoch uint64) (int64, error) {
+	before, err := c.store.ListFolders(ctx, accountID)
+	if err != nil {
+		return 0, c.ctxOrUserError(ctx, err)
+	}
 	var remote []imapx.RemoteFolder
-	err := c.withConn(ctx, accountID, func(_ context.Context, conn *imapx.Conn) error {
+	// Lo leído acá que el servidor todavía contó como no leído (ver seen.go).
+	unsent := map[int64]map[uint32]int64{}
+	err = c.withConn(ctx, accountID, func(_ context.Context, conn *imapx.Conn) error {
 		var err error
-		remote, err = conn.ListFolders()
-		return err
+		if remote, err = conn.ListFolders(); err != nil {
+			return err
+		}
+		for _, f := range before {
+			unsent[f.ID] = c.pendingSeenIn(f.ID)
+		}
+		return nil
 	})
 	if err != nil {
 		return 0, err
@@ -110,7 +121,12 @@ func (c *Core) refreshFoldersEpoch(ctx context.Context, accountID int64, epoch u
 	var inboxID int64
 	for _, f := range cached {
 		r := counts[f.Name]
-		if err := c.store.SetFolderCounts(ctx, f.ID, r.Unread, r.Total); err != nil {
+		// Más lo que se abrió desde entonces.
+		seen := c.pendingSeenIn(f.ID)
+		for u, id := range unsent[f.ID] {
+			seen[u] = id
+		}
+		if err := c.store.SetFolderCounts(ctx, f.ID, max(0, r.Unread-len(seen)), r.Total); err != nil {
 			return 0, c.ctxOrUserError(ctx, err)
 		}
 		if f.Role == "inbox" && f.Selectable {
@@ -198,14 +214,16 @@ func (c *Core) syncFolder(ctx context.Context, folderID int64, epoch *uint64) er
 		if err := selectChecked(conn, p.folder, checked, false); err != nil {
 			return err
 		}
-		unread, total, err := c.refreshFlags(ctx, conn, f.AccountID, folderID, p.known[max(0, len(p.known)-flagsWindow):])
+		err := c.refreshFlags(ctx, conn, f.AccountID, folderID, p.known[max(0, len(p.known)-flagsWindow):])
 		if err != nil {
 			return err
 		}
 		if err := c.store.SetFolderSync(ctx, folderID, store.FolderSync{UIDValidity: p.info.UIDValidity, UIDNext: p.info.UIDNext}); err != nil {
 			return err
 		}
-		return c.store.SetFolderCounts(ctx, folderID, unread, total)
+		// Se cuenta en la caché y en una sola consulta: un correo que se abre
+		// mientras tanto (ver seen.go) queda bien descontado.
+		return c.store.RecountFolder(ctx, folderID)
 	})
 	if err != nil {
 		return err
@@ -283,6 +301,10 @@ func (c *Core) prepareSync(ctx context.Context, conn *imapx.Conn, folderID int64
 			if err := c.store.ResetFolder(ctx, folderID); err != nil {
 				return syncPlan{}, err
 			}
+			// Los UID de antes ya no apuntan a los mismos mensajes.
+			for u := range c.pendingSeenIn(folderID) {
+				c.dropPendingSeen(folderID, u)
+			}
 		}
 		if err := c.store.SetFolderSync(ctx, folderID, store.FolderSync{UIDValidity: info.UIDValidity}); err != nil {
 			return syncPlan{}, err
@@ -313,60 +335,55 @@ func (c *Core) prepareSync(ctx context.Context, conn *imapx.Conn, folderID int64
 	return syncPlan{folder: f, info: info, known: known, fresh: fresh, firstSync: firstSync}, nil
 }
 
-// refreshFlags trae los flags de uids, guarda solo los que cambiaron y
-// devuelve los contadores de la carpeta según la caché. Las etiquetas también
-// salen de los keywords, salvo en las cuentas que las guardan solo acá: ahí
+// refreshFlags trae los flags de uids, guarda solo los que cambiaron.
+// Las etiquetas también salen de los keywords, salvo en las cuentas que las guardan solo acá: ahí
 // el servidor no las tiene y la caché manda.
-func (c *Core) refreshFlags(ctx context.Context, conn *imapx.Conn, accountID, folderID int64, uids []uint32) (unread, total int, err error) {
+func (c *Core) refreshFlags(ctx context.Context, conn *imapx.Conn, accountID, folderID int64, uids []uint32) error {
 	if err := c.ctxErr(ctx); err != nil {
-		return 0, 0, err
+		return err
 	}
 	remote, err := conn.FetchFlags(uids)
 	if err != nil {
-		return 0, 0, err
+		return err
 	}
 	cached, err := c.store.ListMessages(ctx, folderID, model.ListQuery{})
 	if err != nil {
-		return 0, 0, err
+		return err
 	}
 	local, err := c.store.AccountLabelsLocal(ctx, accountID)
 	if err != nil {
-		return 0, 0, err
+		return err
 	}
 	var kwMap map[string]int64
 	if !local {
 		if kwMap, err = c.store.LabelByKeyword(ctx); err != nil {
-			return 0, 0, err
+			return err
 		}
 	}
+	pending := c.pendingSeenIn(folderID)
 	for i := range cached {
 		m := &cached[i]
 		flags, ok := remote[m.UID]
 		if !ok {
 			continue
 		}
-		seen, flagged, answered := hasFlag(flags, imap.FlagSeen), hasFlag(flags, imap.FlagFlagged), hasFlag(flags, imap.FlagAnswered)
+		_, unsent := pending[m.UID] // leído acá; el servidor todavía no lo sabe
+		seen, flagged, answered := unsent || hasFlag(flags, imap.FlagSeen), hasFlag(flags, imap.FlagFlagged), hasFlag(flags, imap.FlagAnswered)
 		if seen != m.Seen || flagged != m.Flagged || answered != m.Answered {
 			if err := c.store.SetFlags(ctx, folderID, m.UID, seen, flagged, answered); err != nil {
-				return 0, 0, err
+				return err
 			}
-			m.Seen = seen
 		}
 		if local {
 			continue
 		}
 		if labels := labelsOf(keywordsOf(flags), kwMap); !sameLabels(labels, m.Labels) {
 			if err := c.store.SetMessageLabels(ctx, m.ID, labels); err != nil {
-				return 0, 0, err
+				return err
 			}
 		}
 	}
-	for _, m := range cached {
-		if !m.Seen {
-			unread++
-		}
-	}
-	return unread, len(cached), nil
+	return nil
 }
 
 // StartBackgroundSync sincroniza todas las cuentas cada every, hasta que se

@@ -1,7 +1,6 @@
 package mail
 
 import (
-	"errors"
 	"fmt"
 	"testing"
 
@@ -46,20 +45,6 @@ func TestAsUserError_ServerRefusal(t *testing.T) {
 	// Un rechazo al login sigue siendo de credenciales.
 	auth := asUserError(fmt.Errorf("%w: %w", imapx.ErrAuth, &goimap.Error{Type: goimap.StatusResponseTypeNo, Text: "x"})).(*UserError)
 	assert.Equal(t, "auth", auth.Code)
-}
-
-func TestSeenIsBestEffort(t *testing.T) {
-	refusal := fmt.Errorf("imapx: UID STORE: %w", &goimap.Error{Type: goimap.StatusResponseTypeNo, Text: "no permitido"})
-	assert.True(t, seenIsBestEffort(refusal), "NO del servidor")
-	assert.True(t, seenIsBestEffort(&goimap.Error{Type: goimap.StatusResponseTypeBad, Text: "x"}), "BAD del servidor")
-	assert.True(t, seenIsBestEffort(asUserError(refusal)), "NO del servidor ya traducido por withConn")
-	assert.True(t, seenIsBestEffort(&UserError{Code: "network"}))
-	assert.True(t, seenIsBestEffort(&UserError{Code: "auth"}))
-	assert.True(t, seenIsBestEffort(&UserError{Code: "tls"}))
-
-	assert.False(t, seenIsBestEffort(&UserError{Code: "stale"}), "UIDVALIDITY cambió: se avisa")
-	assert.False(t, seenIsBestEffort(errors.New("sql: database is locked")), "error de caché")
-	assert.False(t, seenIsBestEffort(&UserError{Code: "not_found"}))
 }
 
 // Contrato con el frontend: NOT_FOUND_MESSAGE en frontend/src/lib/errors.ts

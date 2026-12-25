@@ -3,7 +3,6 @@ package mail
 import (
 	"context"
 	"encoding/base64"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -21,10 +20,10 @@ import (
 const snippetLen = 160
 
 // GetMessage devuelve el detalle de un mensaje. Si el cuerpo no está en la
-// caché lo baja del servidor, lo sanea y lo guarda; si el mensaje no está
-// leído, lo marca \Seen en el servidor y en la caché. Los adjuntos no se
-// bajan. Si el cuerpo ya está cacheado, funciona sin conexión: marcar \Seen
-// es de mejor esfuerzo y un fallo de red solo emite EventSyncError.
+// caché lo baja del servidor, lo sanea y lo guarda. Si el mensaje no está
+// leído, lo marca en la caché y manda el \Seen al servidor en segundo plano,
+// sin esperarlo (ver seen.go): un correo cacheado se abre sin tocar la red.
+// Los adjuntos no se bajan.
 func (c *Core) GetMessage(ctx context.Context, messageID int64) (model.MessageDetail, error) {
 	ctx, cancel := c.lifeCtx(ctx)
 	defer cancel()
@@ -54,44 +53,15 @@ func (c *Core) GetMessage(ctx context.Context, messageID int64) (model.MessageDe
 	}
 	if !d.Seen {
 		if err := c.markSeen(ctx, d); err != nil {
-			if cerr := c.ctxErr(ctx); cerr != nil {
-				return model.MessageDetail{}, cerr
-			}
-			if !seenIsBestEffort(err) {
-				// Error de caché o del mensaje: no se silencia, la caché
-				// quedaría divergente del servidor.
-				return model.MessageDetail{}, asUserError(err)
-			}
-			// Sin red (o servidor caído) o si el servidor rechaza el \Seen,
-			// el mensaje se lee igual y queda no leído en la caché: la
-			// próxima sincronización reconcilia.
-		} else {
-			d.Seen = true
+			return model.MessageDetail{}, c.ctxOrUserError(ctx, err)
 		}
+		d.Seen = true
 	}
 	if d.HasRemoteImages && d.From.Email != "" {
 		// Si no se puede leer la lista, las imágenes quedan bloqueadas.
 		d.RemoteImagesTrusted, _ = c.store.ImageSenderTrusted(ctx, d.From.Email)
 	}
 	return normalizeDetail(d), nil
-}
-
-// seenIsBestEffort dice si una falla al marcar \Seen se puede ignorar y
-// mostrar igual el mensaje: errores de conexión (withConn ya los informa por
-// EventSyncError) o un NO/BAD del servidor al STORE.
-//
-// El NO/BAD se busca primero: withConn ya lo traduce a UserError "server",
-// que lo conserva en la cadena.
-func seenIsBestEffort(err error) bool {
-	var ierr *goimap.Error
-	if errors.As(err, &ierr) {
-		return true
-	}
-	var ue *UserError
-	if errors.As(err, &ue) {
-		return ue.Code == "network" || ue.Code == "auth" || ue.Code == "tls"
-	}
-	return false
 }
 
 func normalizeDetail(d model.MessageDetail) model.MessageDetail {
@@ -171,36 +141,52 @@ func (c *Core) fetchBody(ctx context.Context, d model.MessageDetail) (store.Body
 		_, multipart := bs.(*goimap.BodyStructureMultiPart)
 		plan := mimex.Plan(bs)
 
+		// Todo lo que hace falta para mostrar el correo va en un solo FETCH:
+		// una parte por vez, un correo con varias imágenes en línea esperaba
+		// una ida y vuelta al servidor por cada una.
+		var want [][]int
+		add := func(part []int) {
+			if part != nil {
+				want = append(want, part)
+			}
+		}
+		add(plan.TextPart)
+		add(plan.HTMLPart)
+		if plan.HTMLPart != nil {
+			for _, in := range plan.Inline {
+				if isImage(in.MIMEType) {
+					add(in.Part)
+				}
+			}
+		}
+		calPart, calInline := calendarPart(plan)
+		add(calPart)
+		got, err := fetchParts(conn, d.UID, want, multipart)
+		if err != nil {
+			return err
+		}
+
 		var text, html string
 		if plan.TextPart != nil {
-			hdr, body, err := fetchPart(conn, d.UID, plan.TextPart, multipart)
-			if err != nil {
-				return err
-			}
-			if text, err = mimex.DecodeText(hdr, body); err != nil {
+			p := got[partKey(plan.TextPart)]
+			if text, err = mimex.DecodeText(p.Header, p.Body); err != nil {
 				return err
 			}
 		}
 		if plan.HTMLPart != nil {
-			hdr, body, err := fetchPart(conn, d.UID, plan.HTMLPart, multipart)
-			if err != nil {
-				return err
-			}
-			if html, err = mimex.DecodeText(hdr, body); err != nil {
+			p := got[partKey(plan.HTMLPart)]
+			if html, err = mimex.DecodeText(p.Header, p.Body); err != nil {
 				return err
 			}
 		}
 		if html != "" {
 			cids := map[string]string{}
 			for _, in := range plan.Inline {
-				if !strings.HasPrefix(strings.ToLower(in.MIMEType), "image/") {
+				if !isImage(in.MIMEType) {
 					continue
 				}
-				hdr, body, err := fetchPart(conn, d.UID, in.Part, multipart)
-				if err != nil {
-					return err
-				}
-				raw, err := mimex.DecodeBinary(hdr, body)
+				p := got[partKey(in.Part)]
+				raw, err := mimex.DecodeBinary(p.Header, p.Body)
 				if err != nil {
 					continue // imagen ilegible: queda el cid: sin resolver
 				}
@@ -210,7 +196,9 @@ func (c *Core) fetchBody(ctx context.Context, d model.MessageDetail) (store.Body
 		}
 
 		row = store.BodyRow{Attachments: plan.Attachments}
-		row.Calendar = fetchCalendar(conn, d.UID, plan, multipart)
+		if calPart != nil {
+			row.Calendar = decodeCalendar(got[partKey(calPart)], calInline)
+		}
 		if html != "" {
 			row.HTML, row.HasRemoteImages = htmlx.Sanitize(html)
 		}
@@ -228,33 +216,60 @@ func (c *Core) fetchBody(ctx context.Context, d model.MessageDetail) (store.Body
 // el correo.
 const maxCalendarSize = 1 << 20
 
-// fetchCalendar baja el .ics del correo: la parte text/calendar en línea o, si
-// no hay, el primer adjunto de calendario. Un error no es fatal: sin ICS el
-// correo se muestra igual.
-func fetchCalendar(conn *imapx.Conn, uid uint32, plan mimex.PartPlan, multipart bool) []byte {
+func isImage(mimeType string) bool {
+	return strings.HasPrefix(strings.ToLower(mimeType), "image/")
+}
+
+func partKey(part []int) string { return fmt.Sprint(part) }
+
+// fetchParts baja las partes en un solo FETCH y las devuelve por partKey. Si el
+// mensaje no es multipart, la única parte es el mensaje mismo (ver fetchPart).
+func fetchParts(conn *imapx.Conn, uid uint32, parts [][]int, multipart bool) (map[string]imapx.PartData, error) {
+	out := make(map[string]imapx.PartData, len(parts))
+	if len(parts) == 0 {
+		return out, nil
+	}
+	ask := parts
+	if !multipart {
+		ask = [][]int{nil}
+	}
+	got, err := conn.FetchParts(uid, ask)
+	if err != nil {
+		return nil, err
+	}
+	for i, p := range got {
+		out[partKey(parts[i])] = p
+	}
+	return out, nil
+}
+
+// calendarPart es la parte con el .ics del correo: la text/calendar en línea
+// (inline) o, si no hay, el primer adjunto de calendario. nil si no hay.
+func calendarPart(plan mimex.PartPlan) (part []int, inline bool) {
 	if plan.Calendar != nil {
-		hdr, body, err := fetchPart(conn, uid, plan.Calendar, multipart)
-		if err != nil {
-			return nil
-		}
-		txt, err := mimex.DecodeText(hdr, body)
+		return plan.Calendar, true
+	}
+	if a, ok := calendarAttachment(plan.Attachments); ok {
+		return a.Part, false
+	}
+	return nil, false
+}
+
+// decodeCalendar decodifica el .ics. Un error no es fatal: sin ICS el correo
+// se muestra igual.
+func decodeCalendar(p imapx.PartData, inline bool) []byte {
+	if inline {
+		txt, err := mimex.DecodeText(p.Header, p.Body)
 		if err != nil {
 			return nil
 		}
 		return []byte(txt)
 	}
-	if a, ok := calendarAttachment(plan.Attachments); ok {
-		hdr, body, err := fetchPart(conn, uid, a.Part, multipart)
-		if err != nil {
-			return nil
-		}
-		raw, err := mimex.DecodeBinary(hdr, body)
-		if err != nil {
-			return nil
-		}
-		return raw
+	raw, err := mimex.DecodeBinary(p.Header, p.Body)
+	if err != nil {
+		return nil
 	}
-	return nil
+	return raw
 }
 
 // calendarAttachment es el primer adjunto de calendario (por tipo o por
@@ -270,37 +285,6 @@ func calendarAttachment(atts []model.Attachment) (model.Attachment, bool) {
 		}
 	}
 	return model.Attachment{}, false
-}
-
-// markSeen marca \Seen en el servidor y refleja el cambio en la caché.
-func (c *Core) markSeen(ctx context.Context, d model.MessageDetail) error {
-	f, last, err := c.store.GetFolder(ctx, d.FolderID)
-	if err != nil {
-		return err
-	}
-	// Marcar \Seen es idempotente, así que alcanza con withConn.
-	err = c.withConn(ctx, d.AccountID, func(_ context.Context, conn *imapx.Conn) error {
-		if err := selectChecked(conn, f, last, true); err != nil {
-			return err
-		}
-		return conn.AddFlags(d.UID, goimap.FlagSeen)
-	})
-	if err != nil {
-		return err
-	}
-	if c.afterServerSeen != nil {
-		c.afterServerSeen()
-	}
-	if err := c.store.SetFlags(ctx, d.FolderID, d.UID, true, d.Flagged, d.Answered); err != nil {
-		return err
-	}
-	if f.Unread > 0 {
-		if err := c.store.SetFolderCounts(ctx, d.FolderID, f.Unread-1, f.Total); err != nil {
-			return err
-		}
-	}
-	c.emit(EventFolderUpdated, map[string]any{"folderId": d.FolderID})
-	return nil
 }
 
 // SaveAttachment baja el adjunto index del mensaje y lo escribe en destPath
