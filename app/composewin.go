@@ -207,11 +207,25 @@ func (r *ComposeWindows) replyLocked(rep flushReply) {
 // pide a todos que guarden y sale solo si todos responden bien antes del
 // timeout. Si no, trae adelante el primero que falló o no respondió y le
 // avisa por qué la app sigue abierta. No bloquea: la espera corre aparte.
-func (r *ComposeWindows) Quit() {
+func (r *ComposeWindows) Quit() { r.QuitWith(nil, nil) }
+
+// QuitWith es Quit con dos avisos opcionales: before corre justo antes de
+// salir, con todo guardado, y si devuelve false la app sigue abierta; blocked
+// corre si un redactor frenó la salida.
+func (r *ComposeWindows) QuitWith(before func() bool, blocked func()) {
+	if blocked == nil {
+		blocked = func() {}
+	}
+	quit := func() {
+		if before == nil || before() {
+			r.quit()
+		}
+	}
 	r.mu.Lock()
 	if r.quitting != nil {
 		r.mu.Unlock()
-		return // ya hay una salida esperando
+		blocked() // ya hay una salida esperando
+		return
 	}
 	q := &quitRound{pending: map[int]bool{}}
 	targets := map[int]composeWindow{}
@@ -223,17 +237,17 @@ func (r *ComposeWindows) Quit() {
 	}
 	if len(targets) == 0 {
 		r.mu.Unlock()
-		r.quit()
+		quit()
 		return
 	}
 	q.replies = make(chan flushReply, len(targets))
 	r.quitting = q
 	r.mu.Unlock()
 
-	go r.waitFlush(q, targets)
+	go r.waitFlush(q, targets, quit, blocked)
 }
 
-func (r *ComposeWindows) waitFlush(q *quitRound, targets map[int]composeWindow) {
+func (r *ComposeWindows) waitFlush(q *quitRound, targets map[int]composeWindow, quit, blocked func()) {
 	ids := make([]int, 0, len(targets))
 	for id := range targets {
 		ids = append(ids, id)
@@ -265,12 +279,13 @@ wait:
 	r.mu.Unlock()
 
 	if failed == nil {
-		r.quit()
+		quit()
 		return
 	}
 	win := targets[failed.id]
 	win.Focus()
 	win.EmitEvent(EventComposeQuitBlocked, failed.msg)
+	blocked()
 }
 
 // firstPending es, al vencer el tiempo, el primer redactor que no respondió.

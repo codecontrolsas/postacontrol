@@ -90,12 +90,24 @@ ShowUninstDetails show
 # Con la app abierta (cerrar la ventana la deja en la bandeja) no se puede
 # reemplazar el .exe. No se la cierra a la fuerza: podría tener un borrador
 # sin guardar.
+# En silencio (/S, como lo corre la propia app al actualizarse) no hay a quién
+# preguntarle: espera hasta un minuto a que termine de cerrarse.
 !macro postacontrol.waitClosed
+    StrCpy $2 0
     check:
         nsExec::ExecToStack 'cmd /c tasklist /FI "IMAGENAME eq ${PRODUCT_EXECUTABLE}" /NH | find /I "${PRODUCT_EXECUTABLE}"'
         Pop $0
         Pop $1
         ${If} $0 == 0
+            ${If} ${Silent}
+                IntOp $2 $2 + 1
+                ${If} $2 > 120
+                    SetErrorLevel 2
+                    Abort
+                ${EndIf}
+                Sleep 500
+                Goto check
+            ${EndIf}
             MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "PostaControl está abierto.$\r$\n$\r$\nCerralo desde el ícono de la bandeja (Salir) y tocá Reintentar." /SD IDCANCEL IDRETRY check
             Abort
         ${EndIf}
@@ -174,6 +186,16 @@ Section
     !insertmacro postacontrol.registerMailClient
 
     !insertmacro wails.writeUninstaller
+
+    # La app se actualizó sola: se vuelve a abrir.
+    ${If} ${Silent}
+        ${GetParameters} $R0
+        ClearErrors
+        ${GetOptions} $R0 "/UPDATE" $R1
+        ${IfNot} ${Errors}
+            Exec '"$INSTDIR\${PRODUCT_EXECUTABLE}"'
+        ${EndIf}
+    ${EndIf}
 SectionEnd
 
 Section "uninstall"

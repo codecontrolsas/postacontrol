@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import * as svc from "../../bindings/postacontrol/app/mailservice";
 import type { StagedAttachment, UnifiedView } from "../../bindings/postacontrol/core/model/models";
 import { errorMessage } from "./errors";
+import { UPDATE_KEY } from "./update";
 import type { UnifiedRole } from "./view";
 
 export type SyncProgress = { folderId: number; done: number; total: number };
@@ -72,7 +73,7 @@ export function requestPassword(accountId: number): void {
 
 // Pedido de abrir Configuración, opcionalmente en una sección. Lo escucha la
 // barra lateral, que es quien tiene el diálogo.
-export type SettingsSection = "general" | "reading" | "compose" | "accounts" | "labels" | "rules" | "backup" | "taskapp" | "calendar";
+export type SettingsSection = "general" | "reading" | "compose" | "accounts" | "labels" | "rules" | "backup" | "taskapp" | "calendar" | "updates";
 const settingsListeners = new Set<(section?: SettingsSection) => void>();
 
 export function onSettingsRequest(cb: (section?: SettingsSection) => void): () => void {
@@ -373,6 +374,9 @@ export function useMailEvents(queryClient: QueryClient): void {
       }),
       Events.On("app:open-task", (ev) => {
         requestOpenTask(ev.data as OpenTaskRequest);
+      }),
+      Events.On("app:update-changed", (ev) => {
+        queryClient.setQueryData(UPDATE_KEY, ev.data);
       }),
       Events.On("app:open-event", (ev) => {
         requestOpenEvent(ev.data as OpenEventRequest);

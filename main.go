@@ -26,6 +26,8 @@ var appIcon []byte
 
 // main inicializa la aplicación, crea la ventana principal y corre el loop de Wails.
 func main() {
+	// Después de actualizarse: antes de tomar el candado de instancia única.
+	app.WaitForOldInstance(os.Args[1:])
 
 	// Create a new Wails application by providing the necessary options.
 	// Variables 'Name' and 'Description' are for application metadata.

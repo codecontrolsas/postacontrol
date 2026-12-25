@@ -73,6 +73,14 @@ export function CancelSend(draftID: number): $CancellablePromise<void> {
 }
 
 /**
+ * CheckUpdate busca una versión nueva y devuelve cómo quedó. Los errores van
+ * en el estado.
+ */
+export function CheckUpdate(): $CancellablePromise<model$0.UpdateState> {
+    return $Call.ByID(1630844360);
+}
+
+/**
  * ClearAutoBackupDir apaga el respaldo automático (las copias quedan).
  */
 export function ClearAutoBackupDir(): $CancellablePromise<void> {
@@ -304,6 +312,15 @@ export function ImportBackup(): $CancellablePromise<model$0.BackupImport | null>
 
 export function ImportICS(ids: string[] | null): $CancellablePromise<model$0.ICSImportResult> {
     return $Call.ByID(22411755, ids);
+}
+
+/**
+ * InstallUpdate baja e instala la versión nueva y reinicia la app. No espera:
+ * el avance llega por EventUpdateChanged. No usa el contexto de la llamada,
+ * que se corta al volver.
+ */
+export function InstallUpdate(): $CancellablePromise<void> {
+    return $Call.ByID(4223852487);
 }
 
 export function InviteForMessage(messageID: number): $CancellablePromise<model$0.MessageInvite> {
@@ -574,6 +591,13 @@ export function ReorderRules(accountID: number, ids: number[] | null): $Cancella
 
 export function RespondInvite(eventID: number, partstat: string): $CancellablePromise<model$0.RespondResult> {
     return $Call.ByID(2147671461, eventID, partstat);
+}
+
+/**
+ * RestartForUpdate vuelve a intentar el reinicio que frenó un borrador.
+ */
+export function RestartForUpdate(): $CancellablePromise<void> {
+    return $Call.ByID(4230028020);
 }
 
 export function RetryTaskLinkAttachment(linkID: number): $CancellablePromise<model$0.TaskLink> {
@@ -866,6 +890,13 @@ export function UpdateLabel(l: model$0.Label): $CancellablePromise<model$0.Label
 
 export function UpdatePassword(accountID: number, password: string): $CancellablePromise<void> {
     return $Call.ByID(995610539, accountID, password);
+}
+
+/**
+ * UpdateState devuelve la versión instalada y el estado de la actualización.
+ */
+export function UpdateState(): $CancellablePromise<model$0.UpdateState> {
+    return $Call.ByID(1564014155);
 }
 
 /**
