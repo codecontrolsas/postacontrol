@@ -69,6 +69,11 @@ describe("useMailEvents", () => {
     expect(cb).toHaveBeenCalledTimes(1);
   });
 
+  it("app:update-changed deja el estado nuevo en la consulta", () => {
+    emit("app:update-changed", { status: "downloading", progress: 40 });
+    expect(qc.getQueryData(["update-state"])).toEqual({ status: "downloading", progress: 40 });
+  });
+
   it("app:open-task llega a onOpenTask", () => {
     const cb = vi.fn();
     const off = onOpenTask(cb);

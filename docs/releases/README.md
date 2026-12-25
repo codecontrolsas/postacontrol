@@ -21,6 +21,12 @@ paquetes se compilan en los servidores de GitHub, no en tu PC.
 3. Seguir el workflow en la pestaña Actions (o con `gh run watch`). Al
    terminar, el release queda publicado como el más reciente.
 
+La app instalada busca el release más reciente al abrirse y lo ofrece para
+actualizar. Los nombres de los paquetes y `SHA256SUMS` son parte de ese
+mecanismo (`core/update`): si cambian, las versiones ya instaladas dejan de
+encontrar las nuevas. De las notas, la app muestra lo que está antes de
+«Instalación».
+
 ## Instalar en la PC
 
 ```sh

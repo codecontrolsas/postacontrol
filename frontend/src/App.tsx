@@ -16,6 +16,7 @@ import { OutboxPane } from "./features/outbox/OutboxPane";
 import { MarkedPane } from "./features/reader/MarkedPane";
 import { MessageView } from "./features/reader/MessageView";
 import { ThreadView } from "./features/reader/ThreadView";
+import { UpdateToast } from "./features/update/UpdateToast";
 import { useMailEvents } from "./lib/events";
 import { useAccounts, useDrafts } from "./lib/queries";
 import { errorMessage } from "./lib/errors";
@@ -59,6 +60,7 @@ export default function App() {
   const all = accounts.data;
   return (
     <ComposerProvider>
+      <UpdateToast />
       <MailShell
         accounts={all}
         extras={(s) => <DraftsNotice onOpen={() => s.selectView({ kind: "outbox" })} />}

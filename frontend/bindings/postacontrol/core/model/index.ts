@@ -72,5 +72,6 @@ export type {
     Template,
     ThreadSummary,
     Unsubscribe,
-    UnsubscribeResult
+    UnsubscribeResult,
+    UpdateState
 } from "./models.js";

@@ -1,6 +1,7 @@
 import {
   ArchiveRestoreIcon,
   CalendarIcon,
+  CircleArrowUpIcon,
   FilterIcon,
   ListChecksIcon,
   type LucideIcon,
@@ -25,6 +26,7 @@ import { CalendarSection } from "./CalendarSection";
 import { LabelsSection } from "./LabelsSection";
 import { RulesSection } from "./RulesSection";
 import { TaskappSection } from "./TaskappSection";
+import { UpdatesSection } from "./UpdatesSection";
 import { ComposePage, GeneralPage, ReadingPage } from "./SettingsPages";
 
 const SECTIONS: { id: SettingsSection; label: string; icon: LucideIcon }[] = [
@@ -37,6 +39,7 @@ const SECTIONS: { id: SettingsSection; label: string; icon: LucideIcon }[] = [
   { id: "taskapp", label: "Taskapp", icon: ListChecksIcon },
   { id: "calendar", label: "Calendario", icon: CalendarIcon },
   { id: "backup", label: "Respaldo", icon: ArchiveRestoreIcon },
+  { id: "updates", label: "Actualizaciones", icon: CircleArrowUpIcon },
 ];
 
 type Props = {
@@ -119,6 +122,7 @@ export function SettingsDialog({ open, onOpenChange, focusSection, ruleDraft }: 
           {section === "taskapp" ? <TaskappSection /> : null}
           {section === "calendar" ? <CalendarSection /> : null}
           {section === "backup" ? <BackupSection /> : null}
+          {section === "updates" ? <UpdatesSection /> : null}
         </div>
       </DialogContent>
     </Dialog>

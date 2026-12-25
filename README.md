@@ -237,6 +237,14 @@ Select-String -Path .\SHA256SUMS -Pattern 'setup.exe'
 
 ### Actualizar
 
+Desde la 0.11.0, PostaControl busca una versión nueva cada vez que se abre y
+avisa si hay una: con **Actualizar ahora** la baja, comprueba su `SHA256SUMS`,
+la instala y se reinicia. En Linux el sistema pide la contraseña de
+administrador. También se puede buscar a mano en *Configuración →
+Actualizaciones*. Las copias que no vienen de un paquete no se actualizan solas.
+
+Para actualizar a mano:
+
 - **Linux:** el mismo comando de instalación, con el paquete nuevo, actualiza
   la versión anterior. Después, salí de la app desde el ícono de la bandeja
   (**Salir**) y volvé a abrirla.

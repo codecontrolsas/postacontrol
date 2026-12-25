@@ -1230,3 +1230,42 @@ export interface UnsubscribeResult {
     "method": string;
     "url": string;
 }
+
+/**
+ * UpdateState es el estado de la actualización de la app.
+ */
+export interface UpdateState {
+    "status": string;
+
+    /**
+     * Current es la versión que está corriendo.
+     */
+    "current": string;
+
+    /**
+     * Platform es cómo se instaló la app: "rpm", "deb" o "windows". Vacío si
+     * no vino de un paquete: esa copia no se actualiza sola.
+     */
+    "platform": string;
+
+    /**
+     * Version y Notes son de la versión nueva; vacíos si no hay.
+     */
+    "version": string;
+    "notes": string;
+
+    /**
+     * Progress es el porcentaje bajado (0 a 100).
+     */
+    "progress": number;
+
+    /**
+     * Message es el motivo del error, en español.
+     */
+    "message": string;
+
+    /**
+     * CheckedAt es cuándo se buscó por última vez (RFC 3339), o vacío.
+     */
+    "checkedAt": string;
+}

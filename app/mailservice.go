@@ -18,6 +18,7 @@ import (
 	"postacontrol/core/mail"
 	"postacontrol/core/model"
 	"postacontrol/core/secrets"
+	"postacontrol/core/update"
 )
 
 const syncEvery = 5 * time.Minute
@@ -44,6 +45,10 @@ type MailService struct {
 	// esperan acá. Leer core y composes después de esperar es seguro.
 	started   chan struct{}
 	startOnce sync.Once
+	updater   *update.Updater
+	// lifetime dura lo que la app: para lo que sigue después de la llamada
+	// que lo empezó.
+	lifetime context.Context
 }
 
 func NewMailService() *MailService {
@@ -97,6 +102,7 @@ func (s *MailService) ServiceStartup(ctx context.Context, _ application.ServiceO
 	core.StartScheduler(ctx, time.Minute)
 	// Reuniones de Taskapp: se vuelven a leer cada tanto para ver cambios.
 	core.StartMeetingRefresh(ctx, 10*time.Minute)
+	s.startUpdater(ctx, dir)
 	return nil
 }
 
