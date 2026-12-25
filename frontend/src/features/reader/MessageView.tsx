@@ -12,6 +12,7 @@ import { errorMessage, isStaleError } from "@/lib/errors";
 import { syncFolder, syncUnified } from "@/lib/events";
 import { isSnoozeFolder } from "@/lib/folders";
 import { fullDate, initials } from "@/lib/format";
+import { loadedSummaries } from "@/lib/keys";
 import { useAllFolders, useContactForEmail, useFolders, useLabels, useMessage } from "@/lib/queries";
 import { mixesAccounts } from "@/lib/view";
 import { applyLabel } from "../labels/applyLabel";
@@ -19,6 +20,7 @@ import { useComposer } from "../compose/ComposerContext";
 import type { ShellState } from "../layout/MailShell";
 import { AttachmentList } from "./AttachmentList";
 import { MessageActions } from "./MessageActions";
+import { MessageSkeleton } from "./MessageSkeleton";
 import { SafeHtmlFrame } from "./SafeHtmlFrame";
 import { UnsubscribeButton } from "./UnsubscribeButton";
 import { SnoozeBanner } from "./SnoozeBanner";
@@ -279,7 +281,10 @@ export function MessageView({
       </ReaderBackdrop>
     );
   }
-  if (message.isPending) return <div className={embedded ? "h-24" : "h-full"} aria-busy />;
+  if (message.isPending) {
+    const summary = loadedSummaries(queryClient).find((m) => m.id === messageId);
+    return <MessageSkeleton summary={summary} embedded={embedded} />;
+  }
   if (message.isError) {
     const msg = errorMessage(message.error);
     const stale = isStaleError(message.error);

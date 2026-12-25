@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	goimap "github.com/emersion/go-imap/v2"
 	"github.com/stretchr/testify/assert"
@@ -63,7 +64,8 @@ func TestGetMessage_FetchesSanitizesAndMarksSeen(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, cached.Seen)
 
-	// En el servidor quedó \Seen.
+	// En el servidor queda \Seen, sin que GetMessage lo espere.
+	waitSeenPushed(t, c, inboxID)
 	require.NoError(t, c.SyncFolder(context.Background(), inboxID))
 	assert.True(t, firstMessage(t, c, inboxID).Seen)
 	assert.Contains(t, serverFlags(t, c, imap, m.UID), goimap.FlagSeen)
@@ -118,11 +120,10 @@ func TestGetMessage_CachedButUnseenOffline(t *testing.T) {
 	d, err := c.GetMessage(context.Background(), m.ID)
 	require.NoError(t, err)
 	assert.Equal(t, "hola", d.Text)
-	assert.False(t, d.Seen)
+	// El \Seen no pudo llegar al servidor: el correo vuelve a no leído.
+	assert.Eventually(t, func() bool { return !firstMessage(t, c, inboxID).Seen }, 10*time.Second, 10*time.Millisecond)
 	assert.NotEmpty(t, n.matching(EventSyncError))
-	cached, _, err := c.store.GetMessage(context.Background(), m.ID)
-	require.NoError(t, err)
-	assert.False(t, cached.Seen)
+	assert.Equal(t, 1, unreadOf(t, c, inboxID))
 }
 
 func TestGetMessage_InlineCIDBecomesDataURI(t *testing.T) {
@@ -217,20 +218,6 @@ func TestSaveAttachment_BadIndex(t *testing.T) {
 		assert.Equal(t, "not_found", ue.Code)
 		assert.Equal(t, msgNotFound, ue.Msg)
 	}
-}
-
-func TestGetMessage_CacheErrorAfterServerSeenIsReturned(t *testing.T) {
-	c, imap, smtp, n := newTestCore(t)
-	imap.Deliver(t, "INBOX", mailWith("txt", "text/plain; charset=utf-8", "hola\r\n"))
-	_, inboxID := setupSynced(t, imap, smtp, c)
-	m := firstMessage(t, c, inboxID)
-	c.afterServerSeen = func() { _ = c.store.Close() }
-
-	_, err := c.GetMessage(context.Background(), m.ID)
-	require.Error(t, err)
-	// El STORE llegó al servidor aunque la caché falló.
-	assert.Contains(t, serverFlags(t, c, imap, m.UID), goimap.FlagSeen)
-	assert.Empty(t, n.matching(EventSyncError))
 }
 
 func TestGetMessage_ExpungedOnServerIsNotFound(t *testing.T) {

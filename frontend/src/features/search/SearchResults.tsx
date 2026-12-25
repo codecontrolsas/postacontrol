@@ -1,3 +1,4 @@
+import { Loader2Icon } from "lucide-react";
 import { useCallback, useState } from "react";
 import type {
   Account,
@@ -12,6 +13,7 @@ import { folderLabel } from "@/lib/folders";
 import { useAllFolders, useSearch } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 import { mixesAccounts } from "@/lib/view";
+import { ListSkeleton } from "../messages/ListSkeleton";
 import { MessageRow } from "../messages/MessageRow";
 import { useFlatRowMenu } from "../messages/useFlatRowMenu";
 import { SelectionBar } from "../messages/SelectionBar";
@@ -177,6 +179,7 @@ export function SearchResults({ accounts, state, search }: Props) {
             {errorMessage(results.error)}
           </p>
         )}
+        {results.isLoading && <ListSkeleton />}
         {!results.isPending && !results.isError && items.length === 0 && (
           <p
             className="p-6 text-center text-sm text-muted-foreground"
@@ -210,7 +213,8 @@ export function SearchResults({ accounts, state, search }: Props) {
               onClick={() => void results.fetchNextPage()}
               disabled={results.isFetchingNextPage}
             >
-              Cargar más
+              {results.isFetchingNextPage && <Loader2Icon className="animate-spin" />}
+              {results.isFetchingNextPage ? "Cargando…" : "Cargar más"}
             </Button>
           </div>
         )}

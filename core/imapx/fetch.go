@@ -146,42 +146,80 @@ func (c *Conn) FetchStructure(uid uint32) (imap.BodyStructure, error) {
 	return msgs[0].BodyStructure, nil
 }
 
+// errMissingPart: el servidor contestó sin una de las partes pedidas.
+var errMissingPart = errors.New("imapx: el servidor no devolvió la parte pedida")
+
+// PartData es una parte bajada: su cabecera MIME y su cuerpo sin decodificar.
+type PartData struct {
+	Header, Body []byte
+}
+
 // FetchPart baja la cabecera MIME y el cuerpo (sin decodificar) de una parte,
 // sin marcar el mensaje como leído. Con part vacío baja HEADER y TEXT del
 // mensaje completo.
 func (c *Conn) FetchPart(uid uint32, part []int) (mimeHeader []byte, body []byte, err error) {
 	defer c.busy()()
-	hdrSpec, bodySpec := imap.PartSpecifierMIME, imap.PartSpecifierNone
-	if len(part) == 0 {
-		hdrSpec, bodySpec = imap.PartSpecifierHeader, imap.PartSpecifierText
-	}
-	hs := &imap.FetchItemBodySection{Specifier: hdrSpec, Part: part, Peek: true}
-	bs := &imap.FetchItemBodySection{Specifier: bodySpec, Part: part, Peek: true}
-	msgs, err := c.c.Fetch(toUIDs([]uint32{uid}), &imap.FetchOptions{
-		UID: true, BodySection: []*imap.FetchItemBodySection{hs, bs},
-	}).Collect()
+	ps, err := c.FetchParts(uid, [][]int{part})
 	if err != nil {
-		return nil, nil, opErr(fmt.Sprintf("UID FETCH parte %v", part), err)
+		return nil, nil, err
+	}
+	return ps[0].Header, ps[0].Body, nil
+}
+
+// FetchParts es FetchPart para varias partes en un solo FETCH: una ida y
+// vuelta al servidor en vez de una por parte. Devuelve los datos en el orden
+// de parts.
+func (c *Conn) FetchParts(uid uint32, parts [][]int) ([]PartData, error) {
+	defer c.busy()()
+	if len(parts) == 0 {
+		return []PartData{}, nil
+	}
+	secs := make([]*imap.FetchItemBodySection, 0, 2*len(parts))
+	for _, part := range parts {
+		hdrSpec, bodySpec := partSpecs(part)
+		secs = append(secs,
+			&imap.FetchItemBodySection{Specifier: hdrSpec, Part: part, Peek: true},
+			&imap.FetchItemBodySection{Specifier: bodySpec, Part: part, Peek: true})
+	}
+	msgs, err := c.c.Fetch(toUIDs([]uint32{uid}), &imap.FetchOptions{UID: true, BodySection: secs}).Collect()
+	if err != nil {
+		return nil, opErr(fmt.Sprintf("UID FETCH partes %v", parts), err)
 	}
 	if len(msgs) == 0 {
-		return nil, nil, fmt.Errorf("%w: UID %d", ErrNoMessage, uid)
+		return nil, fmt.Errorf("%w: UID %d", ErrNoMessage, uid)
 	}
-	var gotB bool
-	for _, s := range msgs[0].BodySection {
-		switch s.Section.Specifier {
-		case hdrSpec:
-			mimeHeader = s.Bytes
-		case bodySpec:
-			body, gotB = s.Bytes, true
+	out := make([]PartData, len(parts))
+	for i, part := range parts {
+		hdrSpec, bodySpec := partSpecs(part)
+		out[i].Header = []byte{}
+		gotBody := false
+		for _, s := range msgs[0].BodySection {
+			if !slices.Equal(s.Section.Part, part) {
+				continue
+			}
+			switch s.Section.Specifier {
+			case hdrSpec:
+				if s.Bytes != nil {
+					out[i].Header = s.Bytes
+				}
+			case bodySpec:
+				out[i].Body, gotBody = s.Bytes, true
+			}
+		}
+		if !gotBody {
+			return nil, fmt.Errorf("%w: %v", errMissingPart, part)
 		}
 	}
-	if !gotB {
-		return nil, nil, errors.New("imapx: el servidor no devolvió la parte pedida")
+	return out, nil
+}
+
+// partSpecs dice qué secciones son la cabecera y el cuerpo de part (vacío = el
+// mensaje completo).
+func partSpecs(part []int) (header, body imap.PartSpecifier) {
+	if len(part) == 0 {
+		return imap.PartSpecifierHeader, imap.PartSpecifierText
 	}
-	if mimeHeader == nil {
-		mimeHeader = []byte{}
-	}
-	return mimeHeader, body, nil
+	return imap.PartSpecifierMIME, imap.PartSpecifierNone
 }
 
 // FetchHeaderFields baja solo esos encabezados del mensaje, sin marcarlo leído

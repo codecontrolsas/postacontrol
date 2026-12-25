@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/emersion/go-imap/v2"
+	"github.com/emersion/go-imap/v2/imapclient"
 
 	"postacontrol/core/model"
 )
@@ -22,7 +23,10 @@ type RemoteFolder struct {
 }
 
 // ListFolders hace LIST "" "*" y, de cada carpeta seleccionable, STATUS
-// (MESSAGES UNSEEN). Cada rol queda en una sola carpeta (ver UniqueRoles).
+// (MESSAGES UNSEEN). Los STATUS se mandan todos juntos, sin esperar cada
+// respuesta: uno por vez, una cuenta con muchas carpetas ocupaba la conexión
+// varios segundos y abrir un correo tenía que esperar. Cada rol queda en una
+// sola carpeta (ver UniqueRoles).
 func (c *Conn) ListFolders() ([]RemoteFolder, error) {
 	defer c.busy()()
 	var opts *imap.ListOptions
@@ -35,6 +39,11 @@ func (c *Conn) ListFolders() ([]RemoteFolder, error) {
 		return nil, opErr("LIST", err)
 	}
 	out := make([]RemoteFolder, 0, len(items))
+	type pendingStatus struct {
+		i   int // posición en out
+		cmd *imapclient.StatusCommand
+	}
+	var pending []pendingStatus
 	for _, it := range items {
 		if slices.Contains(it.Attrs, imap.MailboxAttrNonExistent) {
 			continue
@@ -51,18 +60,32 @@ func (c *Conn) ListFolders() ([]RemoteFolder, error) {
 			Selectable: !slices.Contains(it.Attrs, imap.MailboxAttrNoSelect),
 		}
 		if f.Selectable {
-			st, err := c.c.Status(it.Mailbox, &imap.StatusOptions{NumMessages: true, NumUnseen: true}).Wait()
-			if err != nil {
-				return nil, opErr(fmt.Sprintf("STATUS %q", it.Mailbox), err)
-			}
-			if st.NumMessages != nil {
-				f.Total = int(*st.NumMessages)
-			}
-			if st.NumUnseen != nil {
-				f.Unread = int(*st.NumUnseen)
-			}
+			pending = append(pending, pendingStatus{
+				i: len(out), cmd: c.c.Status(it.Mailbox, &imap.StatusOptions{NumMessages: true, NumUnseen: true}),
+			})
 		}
 		out = append(out, f)
+	}
+	// Se esperan todos aunque uno falle: no pueden quedar respuestas sin leer.
+	var firstErr error
+	for _, p := range pending {
+		f := &out[p.i]
+		st, err := p.cmd.Wait()
+		if err != nil {
+			if firstErr == nil {
+				firstErr = opErr(fmt.Sprintf("STATUS %q", f.Name), err)
+			}
+			continue
+		}
+		if st.NumMessages != nil {
+			f.Total = int(*st.NumMessages)
+		}
+		if st.NumUnseen != nil {
+			f.Unread = int(*st.NumUnseen)
+		}
+	}
+	if firstErr != nil {
+		return nil, firstErr
 	}
 	return UniqueRoles(out), nil
 }

@@ -8,6 +8,7 @@ import { fullDate, relativeDate } from "@/lib/format";
 import { useAllFolders, useThread } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 import type { ShellState } from "../layout/MailShell";
+import { MessageSkeleton } from "./MessageSkeleton";
 import { MessageView, type ComposeMode } from "./MessageView";
 
 type Props = {
@@ -50,7 +51,7 @@ export function ThreadView({ accounts, state, onCompose }: Props) {
   const [focusId, setFocusId] = useState<number | null>(null);
 
   // Hacen falta las carpetas para saber cuáles son de Enviados.
-  if (thread.isPending || foldersPending) return <div className="h-full" aria-busy />;
+  if (thread.isPending || foldersPending) return <MessageSkeleton embedded={false} />;
   if (thread.isError) {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center text-sm">
